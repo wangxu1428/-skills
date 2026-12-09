@@ -52,6 +52,7 @@ import dst_llm_hub  # noqa: E402
 import dst_slot_agent  # noqa: E402
 import dst_test_runner  # noqa: E402
 import dst_packager  # noqa: E402
+import dst_conflict_radar  # noqa: E402
 
 
 MAX_JSON_BYTES = 262_144          # 256 KiB for standard API JSON payloads
@@ -1320,7 +1321,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="studio-token" content="__STUDIO_TOKEN_ATTR__">
-  <title>饥荒联机版 · 零门槛造 Mod 工坊 v3.0 (DST Mod Studio)</title>
+  <title>饥荒联机版 · 零门槛造 Mod 工坊 v3.5 (DST Mod Studio)</title>
   <style nonce="__STUDIO_NONCE__">
     :root {
       --bg: #13110f;
@@ -1646,12 +1647,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-mark">DST</div>
       <div>
-        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v3.0</span></h1>
+        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v3.5</span></h1>
         <p>全离线本地运行 · 严格语法与联机安全校验 · 仅读写受控目录</p>
       </div>
     </div>
     <div class="status-bar">
-      <span id="status-version" class="pill">Studio v3.0</span>
+      <span id="status-version" class="pill">Studio v3.5</span>
       <span id="status-py" class="pill">Python 加载中...</span>
       <span id="status-game" class="pill">游戏检测中...</span>
       <button id="btn-set-game-home" class="btn sm" type="button">手动指定游戏目录</button>
@@ -1746,14 +1747,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <div id="icon-section">
             <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;">
             <h3>可选：上传 PNG 自定义物品栏图标（自动转 KTEX + XML）</h3>
-            <div class="row">
-              <input id="f-png-file" type="file" accept="image/png" style="max-width:260px;">
-              <select id="f-png-size" style="width:110px;">
-                <option value="64" selected>64 x 64</option>
-                <option value="128">128 x 128</option>
-                <option value="32">32 x 32</option>
-              </select>
-              <button id="btn-clear-icon" class="btn sm hidden" type="button">清除图标</button>
+            <div class="row" style="align-items:flex-start;gap:16px;flex-wrap:wrap;">
+              <div class="field" style="min-width:240px;">
+                <label for="f-png-file">上传 PNG 自定义物品栏图标</label>
+                <input id="f-png-file" type="file" accept="image/png" style="max-width:260px;">
+                <div class="row" style="margin-top:8px;">
+                  <select id="f-png-size" style="width:110px;">
+                    <option value="64" selected>64 x 64</option>
+                    <option value="128">128 x 128</option>
+                    <option value="32">32 x 32</option>
+                  </select>
+                  <button id="btn-clear-icon" class="btn sm hidden" type="button">清除图标</button>
+                </div>
+              </div>
+              <div>
+                <strong>64×64 物品栏图标实效预检</strong>
+                <canvas id="icon-slot-canvas" width="64" height="64" style="display:block;width:128px;height:128px;image-rendering:pixelated;margin-top:8px;border-radius:6px;"></canvas>
+                <div id="icon-slot-dimensions" class="muted" style="margin-top:6px;">尚未选择 PNG（64×64 输出）</div>
+              </div>
             </div>
             <div id="icon-status" class="row hidden" style="margin-top:10px;">
               <img id="icon-thumb" class="icon-preview" alt="图标预览">
@@ -1773,6 +1784,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           <p id="ai-profile-hint" class="muted">正在读取模型配置…</p>
           <div class="row"><select id="ai-profile" aria-label="模型配置" style="min-width:220px;"></select><button id="btn-ai-settings" class="btn sm" type="button">前往 Tab 5 配置</button></div>
           <div class="field" style="margin-top:10px;"><label for="ai-instruction">中文需求</label><textarea id="ai-instruction" rows="3" placeholder="例如：把武器攻击力提高并增加火焰附魔或发光效果提示"></textarea></div>
+          <div class="row" style="margin-top:10px;">
+            <label class="row"><input id="enable-smoke-check" type="checkbox"><span>启用无头专服实机冒烟 (--smoke)</span></label>
+            <label class="row"><input id="enable-runtime-repair" type="checkbox" disabled><span>崩服自动热修 (Stage 3, 最多2轮)</span></label>
+          </div>
           <button id="btn-slot-agent" class="btn primary" type="button" style="margin-top:8px;">AI 改槽位（最多 3 轮自愈）</button>
           <div id="ai-rounds" class="card hidden" style="margin-top:10px;"></div>
           <div class="row" style="margin-top:12px;">
@@ -1871,6 +1886,19 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             </div>
           </div>
         </div>
+      </div>
+      <div id="conflict-radar-panel" class="card" style="margin-top:14px;">
+        <h2>多 Mod 混装冲突雷达</h2>
+        <p class="muted">选择本机 mods/ 中的 Mod，扫描重复注册、全局污染和钩子冲突。</p>
+        <div class="row" style="margin-bottom:8px;">
+          <button id="btn-radar-select-all" class="btn sm" type="button">全选</button>
+          <button id="btn-radar-clear" class="btn sm" type="button">清空</button>
+          <button id="btn-run-radar" class="btn primary" type="button">扫描选中 Mod 冲突</button>
+        </div>
+        <div id="radar-mod-list" class="mod-list" style="max-height:220px;"></div>
+        <div id="radar-summary" class="row" style="margin:12px 0;"></div>
+        <div id="radar-matrix"></div>
+        <div id="radar-conflicts"></div>
       </div>
     </section>
 
@@ -2030,7 +2058,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function renderStatus() {
       const s = state.status;
       if (!s) return;
-      $("status-version").textContent = "Studio v3.0";
+      $("status-version").textContent = "Studio v3.5";
       const pyEl = $("status-py");
       pyEl.textContent = "Python " + s.python_version;
       pyEl.className = "pill ok";
@@ -2504,20 +2532,50 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     $("btn-preview").addEventListener("click", runPreview);
     $("btn-copy-preview").addEventListener("click", () => copyText(state.previewFiles[state.activePreviewFile] || "", state.activePreviewFile));
 
-    // PNG -> KTEX upload
+    // PNG -> KTEX upload and logical 64x64 inventory preview
+    const iconCanvas = $("icon-slot-canvas");
+    const iconCtx = iconCanvas.getContext("2d");
+    function drawIconSlot(image) {
+      iconCtx.clearRect(0, 0, 64, 64);
+      for (let y = 0; y < 64; y += 8) for (let x = 0; x < 64; x += 8) {
+        iconCtx.fillStyle = ((x + y) / 8) % 2 ? "#b9b9b9" : "#eeeeee";
+        iconCtx.fillRect(x, y, 8, 8);
+      }
+      if (image) {
+        const scale = Math.min(60 / image.naturalWidth, 60 / image.naturalHeight);
+        const w = image.naturalWidth * scale, h = image.naturalHeight * scale;
+        iconCtx.imageSmoothingEnabled = false;
+        iconCtx.drawImage(image, (64 - w) / 2, (64 - h) / 2, w, h);
+        $("icon-slot-dimensions").textContent = "原图 " + image.naturalWidth + "×" + image.naturalHeight + " -> 64×64 输出";
+      } else {
+        $("icon-slot-dimensions").textContent = "尚未选择 PNG（64×64 输出）";
+      }
+      iconCtx.strokeStyle = "#8a6b3e"; iconCtx.lineWidth = 1;
+      iconCtx.strokeRect(1.5, 1.5, 61, 61);
+      iconCtx.strokeStyle = "rgba(255, 239, 196, 0.9)";
+      iconCtx.strokeRect(3.5, 3.5, 57, 57);
+    }
+    drawIconSlot(null);
+    let iconUploadSequence = 0;
     $("f-png-file").addEventListener("change", (ev) => {
+      const uploadSequence = ++iconUploadSequence;
       const file = ev.target.files && ev.target.files[0];
       if (!file) return;
       const reader = new FileReader();
       reader.onload = async () => {
+        if (uploadSequence !== iconUploadSequence) return;
         try {
           const dataUrl = String(reader.result || "");
+          const previewImage = new Image();
+          previewImage.onload = () => { if (uploadSequence === iconUploadSequence) drawIconSlot(previewImage); };
+          previewImage.src = dataUrl;
           const iconName = ($("f-mod-id").value.trim() || "custom_icon") + "_icon";
           const res = await api("POST", "/api/pack-tex", {
             png_base64: dataUrl,
             name: iconName,
             size: Number($("f-png-size").value)
           });
+          if (uploadSequence !== iconUploadSequence) return;
           state.packedIcon = res;
           $("icon-thumb").src = dataUrl;
           $("icon-meta").textContent = "已转换 KTEX (" + res.size + "x" + res.size + ", " + res.tex_bytes + " 字节) -> " + res.atlas;
@@ -2526,17 +2584,21 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
           showToast("PNG 已转为饥荒 KTEX + XML 图标");
           runPreview();
         } catch (err) {
-          showToast(err.message || "图标转换失败");
+          if (uploadSequence === iconUploadSequence) showToast(err.message || "图标转换失败");
         }
       };
       reader.readAsDataURL(file);
     });
 
     $("btn-clear-icon").addEventListener("click", () => {
+      iconUploadSequence += 1;
       state.packedIcon = null;
       $("f-png-file").value = "";
+      $("icon-thumb").removeAttribute("src");
+      $("icon-meta").textContent = "";
       $("icon-status").classList.add("hidden");
       $("btn-clear-icon").classList.add("hidden");
+      drawIconSlot(null);
       runPreview();
     });
 
@@ -2601,6 +2663,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       };
       if (state.presets.length) presetSelect.onchange();
       renderLlmProfiles();
+      syncRuntimeRepairControl();
     }
     function renderLlmProfiles() {
       const wrap = $("llm-profiles"); wrap.replaceChildren();
@@ -2632,10 +2695,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       catch (e) { $("llm-feedback").textContent = e.message || "连接测试失败"; }
       finally { $("llm-key").value = ""; }
     };
+    function syncRuntimeRepairControl() {
+      const repair = $("enable-runtime-repair");
+      repair.disabled = !$("enable-smoke-check").checked || !$("ai-profile").value;
+      if (repair.disabled) repair.checked = false;
+    }
+    $("enable-smoke-check").addEventListener("change", syncRuntimeRepairControl);
+    $("ai-profile").addEventListener("change", syncRuntimeRepairControl);
     $("btn-slot-agent").onclick = async () => {
       const box = $("pipeline-result"); box.className = "banner"; box.textContent = "AI 正在分析受限槽位…"; box.classList.remove("hidden");
       try {
-        const payload = { instruction: $("ai-instruction").value, profile_id: $("ai-profile").value, max_rounds: 3 };
+        const payload = { instruction: $("ai-instruction").value, profile_id: $("ai-profile").value, max_rounds: 3, runtime_smoke: $("enable-smoke-check").checked, auto_repair: $("enable-runtime-repair").checked, max_runtime_repairs: 2 };
         if (state.lastDraftDir) payload.mod_dir = state.lastDraftDir; else { const spec = await buildSpecPayload(); payload.spec = spec.spec; payload.icon_asset_id = spec.icon_asset_id; }
         const res = await api("POST", "/api/slot-agent", payload); state.lastDraftDir = res.out_dir; state.lastModDir = res.out_dir; state.previewFiles = res.files || {};
         state.activePreviewFile = Object.keys(state.previewFiles).find((x) => x.endsWith(".lua")) || Object.keys(state.previewFiles)[0] || "modmain.lua";
@@ -2648,7 +2718,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     $("btn-test-server").onclick = async () => {
       const dir = state.lastModDir || state.lastDraftDir; if (!dir) { showToast("请先生成或安装 Mod"); return; }
       const box = $("pipeline-result"); box.className = "banner"; box.textContent = "正在启动无头专服实测…"; box.classList.remove("hidden");
-      try { const r = await api("POST", "/api/test-server", { mod_dir: dir }); const t = r.test; box.className = "banner " + (t.status === "PASS" ? "ok" : t.status === "FAIL" ? "err" : "warn"); box.textContent = (t.status || "UNKNOWN") + " · ready_marker=" + (t.ready_marker || "-") + " · " + (t.elapsed_sec || "-") + " 秒\n" + (t.first_error || t.error || "") + "\n" + (t.log_tail || ""); }
+      try {
+        const r = await api("POST", "/api/test-server", { mod_dir: dir, smoke: Boolean($("enable-smoke-check").checked) });
+        const t = r.test;
+        box.className = "banner " + (t.status === "PASS" ? "ok" : t.status === "FAIL" ? "err" : "warn");
+        box.replaceChildren(document.createTextNode((t.status || "UNKNOWN") + " · ready_marker=" + (t.ready_marker || "-") + " · " + (t.elapsed_sec || "-") + " 秒\n" + (t.first_error || t.error || "") + "\n" + (t.log_tail || "")));
+        const steps = t.smoke_report && t.smoke_report.steps;
+        if (Array.isArray(steps) && steps.length) {
+          const wrap = document.createElement("div"); wrap.className = "row"; wrap.style.marginTop = "8px";
+          for (const step of steps) { const badge = document.createElement("span"); badge.className = "pill " + (step.status === "PASS" ? "ok" : "warn"); badge.textContent = String(step.step || "步骤") + " · " + String(step.status || "UNKNOWN"); wrap.appendChild(badge); }
+          box.appendChild(wrap);
+        }
+      }
       catch (e) { box.className = "banner err"; box.textContent = e.message || "专服实测失败"; }
     };
     $("btn-package").onclick = async () => {
@@ -2793,7 +2874,17 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       $("btn-doctor-paste").click();
     });
 
-    // TAB 3: Mods Lint & Remix
+    // TAB 3: Mods Lint, Remix & Conflict Radar
+    function renderRadarModList() {
+      const wrap = $("radar-mod-list"); wrap.replaceChildren();
+      if (!state.mods.length) { wrap.textContent = "未检测到可扫描的本机 Mod。"; return; }
+      for (const mod of state.mods) {
+        const label = document.createElement("label"); label.className = "row"; label.style.padding = "6px 8px";
+        const check = document.createElement("input"); check.type = "checkbox"; check.value = mod.mod_key; check.className = "radar-mod-check";
+        const name = document.createElement("span"); name.textContent = mod.display_name + " · " + mod.dir_name;
+        label.append(check, name); wrap.appendChild(label);
+      }
+    }
     async function refreshMods() {
       const list = $("mods-list");
       list.textContent = "正在枚举本机 mods/ ...";
@@ -2801,6 +2892,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         const res = await api("GET", "/api/mods");
         state.mods = res.mods || [];
         list.replaceChildren();
+        renderRadarModList();
         if (!res.game_found) {
           list.textContent = "未定位到本机饥荒目录，请点击右上角「手动指定游戏目录」。";
           return;
@@ -2839,6 +2931,39 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     }
 
     $("btn-refresh-mods").addEventListener("click", refreshMods);
+    $("btn-radar-select-all").addEventListener("click", () => document.querySelectorAll(".radar-mod-check").forEach((el) => { el.checked = true; }));
+    $("btn-radar-clear").addEventListener("click", () => document.querySelectorAll(".radar-mod-check").forEach((el) => { el.checked = false; }));
+    function radarText(tag, value, className) {
+      const node = document.createElement(tag); if (className) node.className = className; node.textContent = String(value ?? ""); return node;
+    }
+    $("btn-run-radar").addEventListener("click", async () => {
+      const button = $("btn-run-radar"), summary = $("radar-summary"), matrix = $("radar-matrix"), cards = $("radar-conflicts");
+      const mod_keys = Array.from(document.querySelectorAll(".radar-mod-check:checked"), (el) => el.value);
+      if (!mod_keys.length) { summary.replaceChildren(radarText("div", "请至少选择一个 Mod 后再扫描。", "banner warn")); return; }
+      button.disabled = true; summary.textContent = "正在扫描选中 Mod…"; matrix.replaceChildren(); cards.replaceChildren();
+      try {
+        const result = await api("POST", "/api/conflict-radar", { mod_keys, timeout_ms: 15000 });
+        summary.replaceChildren();
+        const values = [["高危", result.summary.high || 0], ["中危", result.summary.medium || 0], ["总冲突", result.summary.total_conflicts || 0], ["扫描耗时", (result.elapsed_ms || 0) + " ms"], ["冲突矩阵对数", (result.conflict_matrix || []).length]];
+        for (const [label, value] of values) summary.appendChild(radarText("span", label + "：" + value, "pill"));
+        if (result.complete === false) summary.appendChild(radarText("span", "扫描未完成：" + (result.truncation_reason || "达到限制"), "pill warn"));
+        matrix.appendChild(radarText("h3", "冲突矩阵"));
+        if (!result.conflict_matrix || !result.conflict_matrix.length) matrix.appendChild(radarText("p", "没有 Mod 对出现已知冲突。", "muted"));
+        else for (const pair of result.conflict_matrix) matrix.appendChild(radarText("div", pair.mods.join(" ↔ ") + " · " + pair.conflicts + " 项", "banner"));
+        if (!result.conflicts || !result.conflicts.length) cards.appendChild(radarText("div", "扫描完成，未发现已知混装冲突。", "banner ok"));
+        else for (const conflict of result.conflicts) {
+          const card = document.createElement("article"); card.className = "diag-card" + (conflict.severity === "high" ? " primary" : "");
+          const head = document.createElement("div"); head.className = "row";
+          head.append(radarText("span", String(conflict.severity || "unknown").toUpperCase(), "pill " + (conflict.severity === "high" ? "warn" : "")), radarText("strong", String(conflict.category || "冲突") + " · " + String(conflict.target || "")));
+          card.appendChild(head);
+          card.appendChild(radarText("p", "涉及 Mod：" + (conflict.mods_involved || []).join("、")));
+          for (const location of conflict.locations || []) card.appendChild(radarText("div", String(location.mod_name || "") + " · " + String(location.file || "") + ":" + String(location.line ?? ""), "muted"));
+          card.appendChild(radarText("p", "推荐优先级：" + String(conflict.recommended_priority || "-")));
+          card.appendChild(radarText("p", conflict.zh_advice || "")); cards.appendChild(card);
+        }
+      } catch (err) { summary.replaceChildren(radarText("div", err.message || "冲突扫描失败", "banner err")); }
+      finally { button.disabled = false; }
+    });
 
     $("btn-run-lint").addEventListener("click", async () => {
       if (!state.selectedModKey) return;
@@ -3130,6 +3255,14 @@ def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -
         instruction = body.get("instruction")
         if not isinstance(instruction, str) or not instruction.strip():
             raise ApiError(422, "validation_error", "请填写中文改造需求")
+        runtime_smoke = body.get("runtime_smoke", False)
+        auto_repair = body.get("auto_repair", False)
+        if not isinstance(runtime_smoke, bool) or not isinstance(auto_repair, bool):
+            raise ApiError(422, "validation_error", "runtime_smoke 与 auto_repair 必须为布尔值")
+        try:
+            max_runtime_repairs = int(body.get("max_runtime_repairs", 2))
+        except (TypeError, ValueError):
+            raise ApiError(422, "validation_error", "max_runtime_repairs 必须为整数") from None
         if not state._slot_sem.acquire(blocking=False):
             raise ApiError(429, "busy", "AI 槽位任务繁忙，请稍后重试")
         try:
@@ -3150,7 +3283,10 @@ def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -
                 mod_id = norm_spec["mod_id"]
             with state._lock:
                 state.last_server_tests.pop(str(target), None)
-            result = dst_slot_agent.run_slot_agent(target, instruction=instruction.strip(), profile_id=body.get("profile_id"), overrides=body.get("overrides"), game_home=_safe_game_home(state), max_rounds=min(3, max(1, int(body.get("max_rounds", 3)))), config_dir=state.llm_config_dir)
+            verifiers = None
+            if runtime_smoke:
+                verifiers = [dst_slot_agent._verify_static_lint, dst_slot_agent._verify_asset_audit, dst_slot_agent.make_runtime_smoke_verifier(timeout=60.0)]
+            result = dst_slot_agent.run_slot_agent(target, instruction=instruction.strip(), profile_id=body.get("profile_id"), overrides=body.get("overrides"), game_home=_safe_game_home(state), max_rounds=min(3, max(1, int(body.get("max_rounds", 3)))), max_runtime_repairs=(min(max(0, max_runtime_repairs), 2) if auto_repair else 0), verifiers=verifiers, config_dir=state.llm_config_dir)
             text_files = {}
             for item in target.rglob("*"):
                 if item.is_file() and not item.is_symlink() and item.suffix.lower() in {".lua", ".txt", ".json"}:
@@ -3165,6 +3301,9 @@ def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -
             state._slot_sem.release()
     if path == "/api/test-server":
         target = _resolve_pipeline_target(state, body.get("mod_dir"))
+        smoke = body.get("smoke", False)
+        if not isinstance(smoke, bool):
+            raise ApiError(422, "validation_error", "smoke 必须为布尔值")
         try:
             timeout = float(body.get("timeout", 45))
         except (TypeError, ValueError):
@@ -3174,11 +3313,46 @@ def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -
         if not state._server_sem.acquire(blocking=False):
             raise ApiError(429, "busy", "专服实测正在运行，请稍后重试")
         try:
-            result = dst_test_runner.run_dedicated_test(target, game_home=_safe_game_home(state), timeout=timeout)
+            result = dst_test_runner.run_dedicated_test(target, game_home=_safe_game_home(state), timeout=timeout, smoke=smoke)
             state.last_server_tests[str(target)] = result
         finally:
             state._server_sem.release()
         return {"ok": True, "mod_dir": str(target), "test": result}
+    if path == "/api/conflict-radar":
+        raw_keys = body.get("mod_keys")
+        if raw_keys is not None and (not isinstance(raw_keys, list) or not raw_keys or any(not isinstance(key, str) for key in raw_keys)):
+            raise ApiError(400, "invalid_mod_keys", "mod_keys 必须为 Mod key 列表")
+        try:
+            timeout_ms = int(body.get("timeout_ms", 15000))
+        except (TypeError, ValueError):
+            raise ApiError(400, "invalid_timeout", "timeout_ms 必须为整数") from None
+        timeout_ms = min(30000, max(500, timeout_ms))
+        _, registered = _enumerate_local_mods(state)
+        if raw_keys:
+            if len(raw_keys) > 64:
+                raise ApiError(400, "too_many_mods", "一次最多扫描 64 个 Mod")
+            mod_paths = [_resolve_mod_dir(state, key) for key in raw_keys]
+        else:
+            if not registered:
+                _, registered = _enumerate_local_mods(state)
+            mod_paths = [_resolve_mod_dir(state, item["mod_key"]) for item in registered[:64]]
+        result = dst_conflict_radar.scan_mods(mod_paths, timeout_ms=timeout_ms)
+        def safe_radar_text(value: Any) -> Any:
+            if not isinstance(value, str):
+                return value
+            return re.sub(r"(?:[a-zA-Z]:[\\/][^\s\"'<>|]*|(?<![\\/])\\\\[^\\/\s]+[\\/][^\s\"'<>|]*|/(?:[^/\s\"'<>|]+/)*[^/\s\"'<>|]*)", "[路径已过滤]", value)
+        scanned_mods = [{key: safe_radar_text(mod.get(key)) for key in ("id", "name", "priority", "client_only_mod", "all_clients_require_mod", "server_only_mod")} for mod in result.get("scanned_mods", [])]
+        conflicts = []
+        for item in result.get("conflicts", []):
+            locations = []
+            for loc in item.get("locations", []):
+                file_name = str(loc.get("file", "")).replace("\\", "/")
+                if file_name.startswith("/") or re.match(r"^[a-zA-Z]:", file_name) or ".." in Path(file_name).parts:
+                    file_name = "[路径已过滤]"
+                locations.append({"mod_name": safe_radar_text(loc.get("mod_name")), "file": file_name, "line": loc.get("line")})
+            conflicts.append({key: safe_radar_text(item.get(key)) for key in ("id", "category", "severity", "target", "recommended_priority", "zh_advice")} | {"mods_involved": [safe_radar_text(name) for name in item.get("mods_involved", [])], "locations": locations})
+        safe_matrix = [{"mods": [safe_radar_text(name) for name in pair.get("mods", [])], "conflicts": pair.get("conflicts")} for pair in result.get("conflict_matrix", [])]
+        return {"ok": result.get("ok", True), "complete": result.get("complete", True), "truncation_reason": result.get("truncation_reason"), "elapsed_ms": result.get("elapsed_ms", 0), "scanned_mods": scanned_mods, "summary": result.get("summary", {}), "conflict_matrix": safe_matrix, "conflicts": conflicts}
     if path == "/api/package":
         target = _resolve_pipeline_target(state, body.get("mod_dir"))
         output_root = state.output_root.resolve()
@@ -3407,7 +3581,7 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 raise ApiError(404, "not_found", f"未知接口：GET {path}")
 
             if method == "POST":
-                if path in {"/api/llm/profiles", "/api/llm/profiles/delete", "/api/llm/ping", "/api/slot-agent", "/api/test-server", "/api/package"}:
+                if path in {"/api/llm/profiles", "/api/llm/profiles/delete", "/api/llm/ping", "/api/slot-agent", "/api/test-server", "/api/package", "/api/conflict-radar"}:
                     body = self._read_json_body(MAX_JSON_BYTES)
                     self._write_json(200, _handle_pipeline_post(state, path, body))
                     return

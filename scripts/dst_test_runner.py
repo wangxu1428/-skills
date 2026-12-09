@@ -442,6 +442,7 @@ def prepare_isolated_cluster(
     mod_folder_name: str,
     *,
     cluster_name: str = "DST_QA_Cluster",
+    pause_when_empty: bool = True,
 ) -> dict[str, Path]:
     """Create isolated Klei DoNotStarveTogether cluster layout under ``base_dir``."""
     conf_dir = "DoNotStarveTogether"
@@ -461,7 +462,7 @@ def prepare_isolated_cluster(
                 "game_mode = survival",
                 "max_players = 1",
                 "pvp = false",
-                "pause_when_empty = true",
+                "pause_when_empty = " + ("true" if pause_when_empty else "false"),
                 "",
                 "[NETWORK]",
                 "cluster_name = DST_QA_Regression_Test",
@@ -556,7 +557,9 @@ def prepare_isolated_cluster(
     }
 
 
-def _stage_mod_into_game_mods(mod_dir: Path, game_home: Path) -> tuple[str, Path | None]:
+def _stage_mod_into_game_mods(
+    mod_dir: Path, game_home: Path, *, force: bool = False
+) -> tuple[str, Path | None]:
     """Ensure mod is loadable under ``<game_home>/mods`` without overwriting existing mods.
 
     Returns ``(mod_folder_name_in_mods_dir, temp_staged_path_to_cleanup_or_None)``.
@@ -565,7 +568,7 @@ def _stage_mod_into_game_mods(mod_dir: Path, game_home: Path) -> tuple[str, Path
     mods_root.mkdir(parents=True, exist_ok=True)
     resolved_mod = mod_dir.resolve()
 
-    if resolved_mod.parent.resolve() == mods_root.resolve():
+    if not force and resolved_mod.parent.resolve() == mods_root.resolve():
         return resolved_mod.name, None
 
     staged_name = f"__dst_qa_{uuid.uuid4().hex[:8]}_{resolved_mod.name}"
@@ -584,6 +587,8 @@ def _stage_mod_into_game_mods(mod_dir: Path, game_home: Path) -> tuple[str, Path
                 ["cmd", "/c", "mklink", "/J", str(staged_path), str(resolved_mod)],
                 capture_output=True,
                 text=True,
+                encoding="utf-8",
+                errors="replace",
                 timeout=10,
                 check=False,
             )
@@ -592,8 +597,12 @@ def _stage_mod_into_game_mods(mod_dir: Path, game_home: Path) -> tuple[str, Path
         except Exception:
             pass
 
-    shutil.copytree(resolved_mod, staged_path)
-    return staged_name, staged_path
+    try:
+        shutil.copytree(resolved_mod, staged_path)
+        return staged_name, staged_path
+    except Exception:
+        _cleanup_staged_mod(staged_path)
+        raise
 
 
 def _cleanup_staged_mod(staged_path: Path | None) -> None:
@@ -653,6 +662,116 @@ def _terminate_process_tree(proc: subprocess.Popen[str]) -> None:
         pass
 
 
+def _enable_mod_in_overrides(path: Path, mod_name: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    escaped = mod_name.replace("\\", "\\\\").replace('"', '\\"')
+    idx = text.rfind("}")
+    if idx != -1:
+        text = text[:idx] + f'    ["{escaped}"] = {{ enabled = true }},\n' + text[idx:]
+    else:
+        text = text + f'\n    ["{escaped}"] = {{ enabled = true }},\n'
+    path.write_text(text, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# Smoke probe mod generation
+# ---------------------------------------------------------------------------
+
+
+def _discover_mod_prefabs(mod_dir: Path) -> list[str]:
+    """Read explicit Prefab(...) declarations, falling back to PrefabFiles/filenames."""
+    found: list[str] = []
+    files_with_explicit: set[str] = set()
+    for root in (mod_dir / "scripts" / "prefabs", mod_dir / "prefabs"):
+        if root.is_dir():
+            for path in sorted(root.glob("*.lua")):
+                try:
+                    lua = path.read_text(encoding="utf-8", errors="replace")
+                except OSError:
+                    continue
+                explicit = re.findall(r"\bPrefab\s*\(\s*['\"]([A-Za-z0-9_]+)['\"]", lua)
+                if explicit:
+                    files_with_explicit.add(path.stem)
+                    for value in explicit:
+                        if value not in found:
+                            found.append(value)
+                elif path.stem not in found and re.fullmatch(r"[A-Za-z0-9_]+", path.stem):
+                    found.append(path.stem)
+    texts: list[str] = []
+    for filename in ("modinfo.lua", "modmain.lua"):
+        try:
+            texts.append((mod_dir / filename).read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue
+    text = "\n".join(texts)
+    match = re.search(r"PrefabFiles\s*=\s*\{([^}]*)\}", text, re.DOTALL)
+    if match:
+        for value in re.findall(r"['\"]([^'\"]+)['\"]", match.group(1)):
+            if (
+                re.fullmatch(r"[A-Za-z0-9_]+", value)
+                and value not in found
+                and value not in files_with_explicit
+            ):
+                found.append(value)
+    return found
+
+
+def _lua_string(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"').replace("\n", "\\n") + '"'
+
+
+def _create_smoke_probe_mod(tmp_root: Path, prefabs: Sequence[str], probes: Sequence[str]) -> Path:
+    probe_dir = tmp_root / "dst_qa_smoke_probe_mod"
+    (probe_dir / "scripts").mkdir(parents=True, exist_ok=True)
+    source = Path(__file__).resolve().with_name("dst_smoke_probes.lua")
+    shutil.copy2(source, probe_dir / "scripts" / "dst_smoke_probes.lua")
+    prefab_lua = "{" + ", ".join(_lua_string(p) for p in prefabs) + "}"
+    probes_lua = "{" + ", ".join(_lua_string(p) for p in probes) + "}"
+    (probe_dir / "modinfo.lua").write_text(
+        'name = "DST QA Smoke Probe"\n' + 'description = "Temporary isolated smoke probes"\n'
+        + 'author = "DST QA"\nversion = "1.0.0"\napi_version = 10\n'
+        + 'dst_compatible = true\nall_clients_require_mod = false\nclient_only_mod = false\n',
+        encoding="utf-8",
+    )
+    (probe_dir / "modmain.lua").write_text(
+        "GLOBAL.rawset(GLOBAL.TUNING, \"__DST_QA_SMOKE_CONFIG\", { prefabs = " + prefab_lua + ", probes = " + probes_lua + " })\n"
+        + 'modimport("scripts/dst_smoke_probes.lua")\n',
+        encoding="utf-8",
+    )
+    return probe_dir
+
+
+def _smoke_report(log_text: str, enabled: bool = True) -> dict[str, Any]:
+    markers: list[str] = []
+    steps: list[dict[str, str]] = []
+    failed_step: str | None = None
+    seen_steps: set[tuple[str, str]] = set()
+    for line in log_text.splitlines():
+        step = re.search(r"\[DST_SMOKE_STEP\]\s+([^=\s]+)=(PASS|FAIL)", line)
+        if step:
+            item = {"step": step.group(1), "status": step.group(2)}
+            key = (item["step"], item["status"])
+            marker = step.group(0)
+            if key not in seen_steps:
+                seen_steps.add(key)
+                steps.append(item)
+                markers.append(marker)
+            if item["status"] == "FAIL" and failed_step is None:
+                failed_step = item["step"]
+        if "[DST_SMOKE_PASS]" in line and "[DST_SMOKE_PASS]" not in markers:
+            markers.append("[DST_SMOKE_PASS]")
+        if "[DST_SMOKE_FAIL]" in line:
+            marker = line[line.index("[DST_SMOKE_FAIL]"):].strip()
+            if marker not in markers:
+                markers.append(marker)
+            if failed_step is None:
+                failed_step = "runtime"
+    if failed_step is None and extract_first_lua_error(log_text) is not None:
+        failed_step = "attack_inanimate" if "attack_inanimate" in log_text else "runtime"
+    passed = enabled and "[DST_SMOKE_PASS]" in log_text and "[DST_SMOKE_FAIL]" not in log_text and failed_step is None
+    return {"enabled": enabled, "passed": passed, "steps": steps, "failed_step": failed_step, "markers": markers}
+
+
 # ---------------------------------------------------------------------------
 # Runner Entry Point
 # ---------------------------------------------------------------------------
@@ -665,6 +784,9 @@ def run_dedicated_test(
     timeout: float = 45.0,
     dry_run: bool = False,
     ready_markers: Sequence[str] = (),
+    smoke: bool = False,
+    smoke_prefabs: Sequence[str] = (),
+    smoke_probes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Run (or dry-run) isolated headless DST dedicated server regression for a mod."""
     target_mod = Path(mod_dir).resolve()
@@ -690,12 +812,27 @@ def run_dedicated_test(
 
     with tempfile.TemporaryDirectory(prefix="dst_qa_cluster_") as tmp_root_str:
         tmp_root = Path(tmp_root_str)
-        staged_path: Path | None = None
-
+        staged_paths: list[Path | None] = []
+        probe_dir: Path | None = None
+        smoke_cfg_prefabs = list(smoke_prefabs) or _discover_mod_prefabs(target_mod)
+        smoke_cfg_probes = list(smoke_probes) or [
+            "equip_or_use", "attack_living", "attack_inanimate", "save_load", "cleanup_and_delayed", "tweak"
+        ]
+        proc: subprocess.Popen[str] | None = None
         try:
             if dry_run:
                 mod_folder_name = target_mod.name
-                cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name)
+                probe_folder_name: str | None = None
+                if smoke:
+                    probe_dir = _create_smoke_probe_mod(tmp_root, smoke_cfg_prefabs, smoke_cfg_probes)
+                    if resolved_home is not None:
+                        mod_folder_name, staged_target = _stage_mod_into_game_mods(target_mod, resolved_home, force=True)
+                        staged_paths.append(staged_target)
+                        probe_folder_name, staged_probe = _stage_mod_into_game_mods(probe_dir, resolved_home, force=True)
+                        staged_paths.append(staged_probe)
+                cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke)
+                if probe_folder_name:
+                    _enable_mod_in_overrides(cluster_paths["modoverrides"], probe_folder_name)
                 expected_cmd = [
                     str(server_bin) if server_bin else "<missing_dedicated_server_binary>",
                     "-persistent_storage_root",
@@ -735,6 +872,10 @@ def run_dedicated_test(
                         if p.is_file()
                     ),
                     "modoverrides_preview": cluster_paths["modoverrides"].read_text(encoding="utf-8"),
+                    "smoke_report": _smoke_report("", smoke),
+                    "smoke_probe_generated": bool(probe_dir and (probe_dir / "modmain.lua").is_file()),
+                    "smoke_probe_modmain_preview": (probe_dir / "modmain.lua").read_text(encoding="utf-8") if probe_dir else None,
+                    "smoke_staged_mod_names": [n for n in (mod_folder_name, probe_folder_name) if n and smoke],
                 }
 
             if server_bin is None or resolved_home is None:
@@ -749,8 +890,16 @@ def run_dedicated_test(
                     "error": "DST dedicated server binary not found. Pass --game-home or set DST_GAME_HOME.",
                 }
 
-            mod_folder_name, staged_path = _stage_mod_into_game_mods(target_mod, resolved_home)
-            cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name)
+            mod_folder_name, staged_target = _stage_mod_into_game_mods(target_mod, resolved_home, force=smoke)
+            staged_paths.append(staged_target)
+            probe_folder_name: str | None = None
+            if smoke:
+                probe_dir = _create_smoke_probe_mod(tmp_root, smoke_cfg_prefabs, smoke_cfg_probes)
+                probe_folder_name, staged_probe = _stage_mod_into_game_mods(probe_dir, resolved_home, force=True)
+                staged_paths.append(staged_probe)
+            cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke)
+            if probe_folder_name:
+                _enable_mod_in_overrides(cluster_paths["modoverrides"], probe_folder_name)
 
             cmd = [
                 str(server_bin),
@@ -829,7 +978,10 @@ def run_dedicated_test(
                         if m:
                             ready_hit = m.group(0)
                             break
-                    if ready_hit is not None:
+                    if smoke:
+                        if "[DST_SMOKE_PASS]" in combined_log or "[DST_SMOKE_FAIL]" in combined_log:
+                            break
+                    elif ready_hit is not None:
                         break
 
                     if proc.poll() is not None:
@@ -856,8 +1008,12 @@ def run_dedicated_test(
             if first_error is None:
                 first_error = extract_first_lua_error(final_log)
 
-            passed = first_error is None and ready_hit is not None and not timed_out
-            status = "PASS" if passed else ("FAIL" if first_error is not None else "UNKNOWN")
+            smoke_report = _smoke_report(final_log, smoke)
+            passed = (
+                first_error is None and not timed_out and
+                (smoke_report["passed"] if smoke else ready_hit is not None)
+            )
+            status = "PASS" if passed else ("FAIL" if first_error is not None or (smoke and "[DST_SMOKE_FAIL]" in final_log) else "UNKNOWN")
 
             return {
                 "ok": passed,
@@ -874,9 +1030,18 @@ def run_dedicated_test(
                 "return_code": proc.returncode,
                 "first_lua_error": first_error.to_dict() if first_error else None,
                 "log_tail": "\n".join(final_log.splitlines()[-40:]),
+                "smoke_report": smoke_report,
             }
         finally:
-            _cleanup_staged_mod(staged_path)
+            try:
+                if proc is not None:
+                    _terminate_process_tree(proc)
+            finally:
+                for staged in reversed(staged_paths):
+                    try:
+                        _cleanup_staged_mod(staged)
+                    except Exception:
+                        continue
 
 
 def _format_human_report(result: dict[str, Any]) -> str:
@@ -909,6 +1074,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--timeout", type=float, default=45.0, help="Max startup wait seconds (default: 45)")
     parser.add_argument("--dry-run", action="store_true", help="Validate discovery and isolated cluster config only")
     parser.add_argument("--ready-marker", action="append", default=[], help="Extra log text/marker indicating ready")
+    parser.add_argument("--smoke", action="store_true", help="Run isolated in-game prefab smoke probes")
+    parser.add_argument("--smoke-prefab", action="append", default=[], help="Target prefab to probe (repeatable)")
+    parser.add_argument("--smoke-probe", action="append", default=[], help="Probe mode (repeatable)")
     parser.add_argument("--json", action="store_true", help="Emit JSON output")
     args = parser.parse_args(argv)
 
@@ -918,6 +1086,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         timeout=args.timeout,
         dry_run=args.dry_run,
         ready_markers=args.ready_marker,
+        smoke=args.smoke,
+        smoke_prefabs=args.smoke_prefab,
+        smoke_probes=args.smoke_probe,
     )
 
     if args.json:

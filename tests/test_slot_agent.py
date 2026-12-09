@@ -247,6 +247,72 @@ class SlotAgentHTTPTests(unittest.TestCase):
             self.assertEqual([v["stage"] for v in result["verify_results"]], ["static_lint", "asset_audit", "runtime_server"])
         finally:
             temp.cleanup()
+    def test_runtime_smoke_verifier_uses_doctor_and_repairs_staged_traceback(self):
+        temp, root, prefab, _ = self._seed_mod()
+        try:
+            slot = slot_agent.extract_slots(root)[0]
+            round_one = json.dumps({"patches": [{"slot_id": slot.slot_id, "code":
+                "    local target = inst\n    local hp = target.components.health.currenthealth\n"}]})
+            round_two = json.dumps({"patches": [{"slot_id": slot.slot_id, "code":
+                "    local target = inst\n    if target.components.health ~= nil then\n"
+                "        inst.slot_value = target.components.health.currenthealth\n    end\n"}]})
+            runner_calls = []
+
+            def runner_fn(mod_root, *, game_home=None, timeout=0, smoke=False):
+                runner_calls.append((game_home, timeout, smoke))
+                text = (mod_root / "scripts" / "prefabs" / "slot_test.lua").read_text(encoding="utf-8")
+                if "if target.components.health ~= nil then" in text:
+                    return {"ok": True, "smoke_report": {"ok": True}}
+                return {
+                    "ok": False,
+                    "first_lua_error": {
+                        "file": "../mods/__dst_qa_deadbeef_slot_test/scripts/prefabs/slot_test.lua",
+                        "line": slot.start_line + 1,
+                        "headline": "attempt to index field 'health' (a nil value)",
+                        "stack_traceback": "../mods/__dst_qa_deadbeef_slot_test/scripts/prefabs/slot_test.lua:{}: in function 'fn'".format(slot.start_line + 1),
+                    },
+                    "smoke_report": {"ok": False, "summary": "server Lua crash"},
+                }
+
+            verifier = slot_agent.make_runtime_smoke_verifier(timeout=17, runner_fn=runner_fn)
+            result = self._run_http(root, [round_one, round_two], max_rounds=2,
+                verifiers=[slot_agent._verify_static_lint, slot_agent._verify_asset_audit, verifier])
+            self.assertTrue(result["ok"], result)
+            self.assertEqual(result["rounds_used"], 2)
+            self.assertEqual([item[2] for item in runner_calls], [True, True])
+            first_runtime = result["rounds_log"][0]["verify_results"][-1]
+            self.assertEqual(first_runtime["stage"], "runtime_server")
+            self.assertEqual(first_runtime["slot_id"], slot.slot_id)
+            self.assertTrue(first_runtime["doctor_prescription"])
+            self.assertIn("if target.components.health ~= nil then", prefab.read_text(encoding="utf-8"))
+        finally:
+            temp.cleanup()
+
+    def test_runtime_repair_limit_rolls_back_files(self):
+        temp, root, prefab, original = self._seed_mod()
+        try:
+            slot = slot_agent.extract_slots(root)[0]
+            contents = [
+                json.dumps({"patches": [{"slot_id": slot.slot_id, "code": f"    inst.slot_value = {value}\n"}]})
+                for value in (1, 2, 3)
+            ]
+            runtime_calls = []
+
+            def runtime_fail(*args, **kwargs):
+                runtime_calls.append(1)
+                return slot_agent.VerifyResult(passed=False, stage="runtime_server",
+                    slot_id=slot.slot_id, error_msg="persistent server crash")
+
+            result = self._run_http(root, contents, max_rounds=3, max_runtime_repairs=2,
+                verifiers=[slot_agent._verify_static_lint, slot_agent._verify_asset_audit, runtime_fail])
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["status"], "NEEDS_REVIEW")
+            self.assertEqual(result["rounds_used"], 3)
+            self.assertEqual(len(runtime_calls), 3)
+            self.assertEqual(prefab.read_bytes(), original)
+            self.assertIn("runtime repair limit exceeded", result["last_error"])
+        finally:
+            temp.cleanup()
 
 
 if __name__ == "__main__":

@@ -211,6 +211,10 @@ class TestDstStudioWeb(unittest.TestCase):
         html_text = raw.decode("utf-8")
         self.assertIn("饥荒联机版", html_text)
         self.assertNotIn("https://cdn", html_text)
+        self.assertIn('id="icon-slot-canvas"', html_text)
+        self.assertIn('id="enable-smoke-check"', html_text)
+        self.assertIn('id="conflict-radar-panel"', html_text)
+        self.assertIn("/api/conflict-radar", html_text)
         m = re.search(r'<meta name="studio-token" content="([^"]+)"', html_text)
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), self.token)
@@ -366,6 +370,64 @@ class TestDstStudioWeb(unittest.TestCase):
         self.assertEqual(doc["status"], "diagnosed")
         self.assertGreaterEqual(len(doc["cards"]), 1)
         self.assertTrue(doc["cards"][0]["repair_template"])
+
+    def test_conflict_radar_scans_registered_mods_and_rejects_invalid_keys(self) -> None:
+        from unittest.mock import patch
+
+        for folder, name in (("radar_alpha", r"Radar Alpha prefixC:\Users\Alice\Private prefix/home/alice/private"), ("radar_beta", "Radar Beta")):
+            mod = self.game_home / "mods" / folder
+            mod.mkdir()
+            (mod / "modinfo.lua").write_text(f'name = "{name}"\nPrefabFiles = {{ "shared_prefab" }}\n', encoding="utf-8")
+            (mod / "modmain.lua").write_text("PrefabFiles = {}\n", encoding="utf-8")
+
+        status, _, raw = self._request("GET", "/api/mods")
+        self.assertEqual(status, 200)
+        keys = [m["mod_key"] for m in json.loads(raw)["mods"] if m["dir_name"].startswith("radar_")]
+        self.assertEqual(len(keys), 2)
+        status, _, raw = self._request("POST", "/api/conflict-radar", body={"mod_keys": keys, "timeout_ms": 5000})
+        self.assertEqual(status, 200, raw.decode())
+        result = json.loads(raw)
+        self.assertTrue(result["ok"])
+        self.assertEqual(len(result["scanned_mods"]), 2)
+        self.assertTrue(result["conflicts"])
+        self.assertTrue(result["conflict_matrix"])
+        conflict = next(c for c in result["conflicts"] if c["category"] == "duplicate_prefab")
+        self.assertEqual(conflict["target"], "shared_prefab")
+        self.assertTrue(all(not Path(loc["file"]).is_absolute() and ".." not in Path(loc["file"]).parts for loc in conflict["locations"]))
+        for serialized in (json.dumps(result["conflicts"]), json.dumps(result["scanned_mods"])):
+            self.assertNotIn(str(self.game_home), serialized)
+            self.assertNotIn(r"C:\\Users\\Alice\\Private", serialized)
+            self.assertNotIn("home/alice/private", serialized)
+
+        for bad_key in ("not-a-key", "../../outside", "a" * 16):
+            status, _, raw = self._request("POST", "/api/conflict-radar", body={"mod_keys": [bad_key]})
+            self.assertEqual(status, 400 if bad_key in ("not-a-key", "../../outside") else 404, raw.decode())
+
+    def test_pipeline_smoke_and_runtime_repair_options_are_forwarded(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(dst_studio_web.dst_test_runner, "run_dedicated_test", return_value={"ok": True, "status": "PASS", "smoke_report": {"steps": [{"step": "runtime", "status": "PASS"}]}}) as runner:
+            status, _, raw = self._request("POST", "/api/test-server", body={"mod_dir": str(self.sample_mod), "timeout": 10, "smoke": True})
+        self.assertEqual(status, 200, raw.decode())
+        runner.assert_called_once()
+        self.assertIs(runner.call_args.kwargs["smoke"], True)
+        self.assertIn("smoke_report", json.loads(raw)["test"])
+
+        with patch.object(dst_studio_web.dst_slot_agent, "run_slot_agent", return_value={"ok": True, "rounds_log": []}) as agent:
+            status, _, raw = self._request("POST", "/api/slot-agent", body={"mod_dir": str(self.sample_mod), "instruction": "保留当前效果", "profile_id": "mock-profile", "runtime_smoke": True, "auto_repair": True, "max_runtime_repairs": 8})
+        self.assertEqual(status, 200, raw.decode())
+        kwargs = agent.call_args.kwargs
+        self.assertEqual(kwargs["max_runtime_repairs"], 2)
+        self.assertEqual(len(kwargs["verifiers"]), 3)
+        self.assertEqual(kwargs["verifiers"][:2], [dst_studio_web.dst_slot_agent._verify_static_lint, dst_studio_web.dst_slot_agent._verify_asset_audit])
+
+        spec = {"schema_version": 1, "template": "weapon", "mod_id": "no_side_effect", "name": {"zh": "测试刃", "en": "Test Blade"}, "author": "Tester", "version": "1.0.0", "asset_profile": "spear", "options": {"kind": "melee", "damage": 45, "durability": 200, "range": 1.5}, "recipe": {"tech": "SCIENCE_ONE", "ingredients": [{"item": "log", "count": 4}]}}
+        output_root = self.server.studio_state.output_root
+        before = {path.name for path in output_root.iterdir()} if output_root.exists() else set()
+        status, _, raw = self._request("POST", "/api/slot-agent", body={"spec": spec, "instruction": "保留当前效果", "runtime_smoke": "yes"})
+        self.assertEqual(status, 422, raw.decode())
+        after = {path.name for path in output_root.iterdir()} if output_root.exists() else set()
+        self.assertEqual(after, before)
 
     def test_mods_lint_and_remix_flow(self) -> None:
         st, _, raw = self._request("GET", "/api/mods")

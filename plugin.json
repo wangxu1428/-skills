@@ -1,8 +1,8 @@
 {
   "name": "dst-mod-studio",
   "displayName": "DST Mod Studio",
-  "version": "3.0.0",
-  "description": "Zero-barrier universal Don't Starve Together (DST) modding suite for any AI model & any player: local Web Studio v3.0 (5 tabs), multi-provider LLM API hub (8 presets + Ollama), constrained-slot 3-round self-healing agent, headless dedicated server regression runner, one-click shareable ZIP packager, 8-template scaffold/wizard, PNG->KTEX packer, 33-rule crash doctor, Chinese dictionary, mod i18n remix, and SQLite/FTS5 vanilla source graph.",
+  "version": "3.5.0",
+  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: v3.5 dedicated-server smoke probes, runtime crash auto-repair, multi-mod conflict radar, local Web Studio, scaffold and lint tools, packager, and vanilla source graph.",
   "suggestedPrompts": [
     "双击 start_studio.bat 或用 dst_wizard.py 一问一答帮我做一个自定义武器 Mod",
     "用 dst_doctor.py 诊断我最新的饥荒崩溃日志并直接给出中文修复方案",

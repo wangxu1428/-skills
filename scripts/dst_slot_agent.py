@@ -391,9 +391,74 @@ def _verify_asset_audit(
     return VerifyResult(passed=False, stage="asset_audit", error_msg=err, raw=res)
 
 
+def make_runtime_smoke_verifier(
+    *,
+    timeout: float = 60.0,
+    runner_fn: Callable[..., dict[str, Any]] | None = None,
+    doctor_fn: Callable[..., dict[str, Any]] | None = None,
+) -> Callable[..., VerifyResult]:
+    """Build a verifier that runs an isolated dedicated-server smoke test."""
+    def run(root: Path, slot_line_map: list[dict[str, Any]], *, game_home=None) -> VerifyResult:
+        active_runner = runner_fn
+        if active_runner is None:
+            runner = _module("dst_test_runner", "dst_test_runner.py")
+            active_runner = runner.run_dedicated_test
+        res = active_runner(root, game_home=game_home, timeout=timeout, smoke=True)
+        if res.get("ok"):
+            return VerifyResult(passed=True, stage="runtime_server", raw=res)
+
+        first = res.get("first_lua_error") or {}
+        smoke_report = res.get("smoke_report") or {}
+        file_name = first.get("file") or first.get("path")
+        line_no = first.get("line")
+        if not isinstance(line_no, int):
+            line_no = None
+        headline = str(first.get("headline") or res.get("error") or "专用服务器冒烟测试失败")
+        traceback = str(first.get("stack_traceback") or first.get("stack_trace") or "")
+        inline_text = "\n".join(part for part in (headline, traceback) if part)
+
+        diagnosis: dict[str, Any] = {}
+        try:
+            if doctor_fn is not None:
+                diagnosis = doctor_fn(inline_text=inline_text, mod_dir=root)
+            else:
+                doctor = _module("dst_doctor", "dst_doctor.py")
+                diagnosis = doctor.analyze(inline_text=inline_text, mod_dir=root)
+        except Exception:
+            diagnosis = {}
+
+        prescription = None
+        diagnoses = [d for analysis in diagnosis.get("analyses", []) for d in analysis.get("diagnoses", [])]
+        if diagnoses:
+            item = diagnoses[0]
+            parts = [item.get(key) for key in ("plain_cause", "root_cause", "repair_template") if item.get(key)]
+            prescription = "；".join(str(part).strip() for part in parts)[:700] or None
+        if prescription is None:
+            prescription = diagnosis.get("doctor_prescription") or diagnosis.get("prescription")
+
+        normalized_file = str(file_name or "").replace("\\", "/")
+        normalized_file = re.sub(r"^(?:\.\./)?mods/__dst_qa_[0-9a-fA-F]+_[^/]+/", "", normalized_file, flags=re.I)
+        normalized_file = re.sub(r"^(?:\.\./)?mods/[^/]+/", "", normalized_file, flags=re.I)
+        slot_id = lookup_slot_by_line(slot_line_map, normalized_file or None, line_no)
+        smoke_error = smoke_report.get("error") or smoke_report.get("summary")
+        error_msg = headline
+        if smoke_error and str(smoke_error) not in error_msg:
+            error_msg = f"{error_msg}: {smoke_error}"
+        return VerifyResult(
+            passed=False,
+            stage="runtime_server",
+            slot_id=slot_id,
+            line_no=line_no,
+            error_msg=error_msg,
+            doctor_prescription=str(prescription) if prescription else None,
+            raw=res,
+        )
+    return run
+
+
 def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, instruction: str,
                    profile_id=None, overrides=None, game_home=None, max_rounds=3,
-                   llm_fn=None, config_dir=None,
+                   max_runtime_repairs: int = 2, llm_fn=None, config_dir=None,
                    verifiers: list[Callable[..., VerifyResult]] | None = None) -> dict:
     if mod_dir is None:
         if spec is None or out_dir is None:
@@ -433,7 +498,11 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
     last_error = ""
     last_verify_results: list[dict[str, Any]] = []
     max_rounds = max(1, min(int(max_rounds), 3))
+    max_runtime_repairs = max(0, int(max_runtime_repairs))
+    runtime_failures = 0
+    rounds_used = 0
     for round_no in range(1, max_rounds + 1):
+        rounds_used = round_no
         slot_data = [{"slot_id": s.slot_id, "scope": s.scope, "description": s.description, "code": s.original_code} for s in slots]
         prompt = (
             "Return ONLY JSON exactly shaped as {\"patches\":[{\"slot_id\":\"...\",\"code\":\"...\"}]}. "
@@ -512,6 +581,11 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
                 "lint_result": lint_result,
                 "verify_results": last_verify_results,
             })
+            if failed_vr.stage == "runtime_server":
+                runtime_failures += 1
+                if runtime_failures > max_runtime_repairs:
+                    last_error = f"{last_error} (runtime repair limit exceeded: {max_runtime_repairs})"
+                    break
         except Exception as exc:
             last_error = str(exc)
             rounds_log.append({"round": round_no, "ok": False, "error": last_error})
@@ -536,7 +610,7 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
     return {
         "ok": False,
         "status": "NEEDS_REVIEW",
-        "rounds_used": max_rounds,
+        "rounds_used": rounds_used,
         "modified_files": [],
         "rounds_log": rounds_log,
         "last_error": last_error,
