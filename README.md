@@ -1,8 +1,34 @@
 # DST Mod Studio (v2.0)
 
-> **把《饥荒联机版》（Don't Starve Together）Mod 开发门槛彻底打穿！**
+> ### **让每一个有想法的人，都有能力创造自己的饥荒**
 >
-> 无论你是**完全不懂代码的普通玩家**、**只用网页版免费大模型（DeepSeek / 豆包 / Kimi / ChatGPT / Gemini）的新手**，还是使用 **Antigravity / Claude Code / OpenAI Codex / Cursor / 7B 本地小模型** 的开发者——都能 100% 零依赖、开箱即用地做出**不崩服、可联机、零白块**的原创饥荒 Mod。
+> 无论你是**完全不懂代码的普通玩家**、**只用网页版免费大模型（DeepSeek / 豆包 / Kimi / ChatGPT / Gemini）的新手**，还是使用 **Antigravity / Claude Code / OpenAI Codex / Cursor / 7B 本地小模型** 的开发者——都能 100% 零第三方依赖、开箱即用地做出**不崩服、可联机、零白块**的原创《饥荒联机版》（Don't Starve Together）Mod。
+
+```mermaid
+flowchart LR
+    A["Web 可视化编辑器 / 中文向导\ndst_studio_web.py · dst_wizard.py"] --> B["中文词典 & 统一 Mod Spec\ndst_cn_dict.py"]
+    B --> C["确定性骨架生成 & PNG转KTEX\ndst_scaffold.py · dst_tex_packer.py"]
+    C --> D["弱模型受限槽位微调\nWEAK_MODEL_GUARDRAILS.md\n仅改 TODO_EDIT_HERE"]
+    D --> E["原版源码关系图谱核验\ndst_graph.py (SQLite+FTS5)"]
+    E --> F["Lua 5.1 & 联机同步审计\ndst_lint.py · dst_asset_audit.py"]
+    F --> G["崩溃日志自动看病\ndst_doctor.py (33规则)"]
+    G --> H["隔离无头专服回归\ndst_test_runner.py"]
+```
+
+### 📊 当前能力与诚实验证状态（`UNKNOWN ≠ PASS`）
+
+| 能力模块 | 当前状态 | 实测验证口径 |
+| :--- | :--- | :--- |
+| 本地可视化 Web 工坊（`start_studio.bat` / `dst_studio_web.py`） | ✅ 已实现 | 6/6 HTTP 全链路集成测试通过（未做真桌面浏览器手工点测） |
+| 中文零代码问答向导（`dst_wizard.py`） | ✅ 已实现 | 非交互端到端测试通过 |
+| 8 大模板确定性生成器（`dst_scaffold.py`） | ✅ 已实现 | 8/8 模板经 `lupa-lua51` + 真实 `scripts.zip` 严格 lint 0 报错 |
+| 弱模型防幻觉体系（`WEAK_MODEL_GUARDRAILS.md` + 8 份剧本） | ✅ 已实现 | 首轮路由 ~824 tokens，15 大幻觉 API 对照 + 最多 3 轮自愈规则 |
+| SQLite + FTS5 源码关系图谱（`dst_graph.py`） | ✅ 已实现 | 真实 DST Build 实测 51,331 符号，增量复用 44ms |
+| 纯 Python PNG → KTEX 图标打包器（`dst_tex_packer.py`） | ✅ 已实现 | 4/4 单测 + `dst_asset_audit.py` 0 报错（游戏客户端实机渲染待测） |
+| 33 条规则崩溃诊断医生（`dst_doctor.py`） | ✅ 已实现 | 11/11 单测覆盖首错堆栈提取与中文修复处方 |
+| 中文材料词典 & Mod 一键无损汉化（`dst_cn_dict.py` / `dst_mod_remix.py`） | ✅ 已实现 | 10/10 单测通过（341 物品 / 73 TECH / 26 分类） |
+| 隔离无头专服回归（`dst_test_runner.py`） | ✅ 已实现入口 | `--dry-run` 与首错提取单测通过（完整启服联机实测待接入 CI） |
+| 多厂商大模型 API 接入中心 & Web 内置 AI 槽位自愈闭环 | 🚧 规划中 (v3.0) | 下一阶段重点：直连 OpenAI 兼容端点 / Ollama 本地模型自动改槽位 |
 
 ---
 
