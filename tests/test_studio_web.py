@@ -1,0 +1,349 @@
+#!/usr/bin/env python3
+"""Integration and security tests for scripts/dst_studio_web.py."""
+
+from __future__ import annotations
+
+import base64
+import json
+from pathlib import Path
+import re
+import struct
+import sys
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+import zlib
+
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+SCRIPTS_DIR = REPO_ROOT / "scripts"
+if str(SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(SCRIPTS_DIR))
+
+import dst_locator  # noqa: E402
+import dst_studio_web  # noqa: E402
+
+
+def _make_fake_game_home(root: Path) -> Path:
+    fake_home = root / "dst_game"
+    (fake_home / "data").mkdir(parents=True, exist_ok=True)
+    (fake_home / "mods").mkdir(parents=True, exist_ok=True)
+    (fake_home / "version.txt").write_text("642000\n", encoding="utf-8")
+    server_exe = dst_locator._candidate_dedicated_servers(fake_home)[0]
+    server_exe.parent.mkdir(parents=True, exist_ok=True)
+    server_exe.write_text("", encoding="utf-8")
+    return fake_home
+
+
+def _make_rgba_png_bytes(width: int = 4, height: int = 4) -> bytes:
+    def chunk(kind: bytes, payload: bytes) -> bytes:
+        return struct.pack(">I", len(payload)) + kind + payload + struct.pack(">I", zlib.crc32(kind + payload) & 0xFFFFFFFF)
+
+    row = bytes((245, 158, 11, 255)) * width
+    raw = b"".join(b"\x00" + row for _ in range(height))
+    ihdr = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", ihdr)
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )
+
+
+class TestDstStudioWeb(unittest.TestCase):
+    def setUp(self) -> None:
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.game_home = _make_fake_game_home(self.base)
+
+        # Sample mod in fake mods/ for lint + remix tests
+        self.sample_mod = self.game_home / "mods" / "sample_en_mod"
+        (self.sample_mod / "scripts" / "prefabs").mkdir(parents=True)
+        (self.sample_mod / "modinfo.lua").write_text(
+            'name = "Sample English Mod"\n'
+            'description = "Test mod"\n'
+            'author = "Tester"\n'
+            'version = "1.0.0"\n'
+            "api_version = 10\n"
+            "dst_compatible = true\n"
+            "all_clients_require_mod = false\n"
+            "client_only_mod = false\n",
+            encoding="utf-8",
+        )
+        (self.sample_mod / "modmain.lua").write_text(
+            "PrefabFiles = {}\nAssets = {}\n",
+            encoding="utf-8",
+        )
+        (self.sample_mod / "scripts" / "strings.lua").write_text(
+            'STRINGS.NAMES.SAMPLE_MAGIC_WAND = "Magic Wand"\n'
+            'STRINGS.RECIPE_DESC.SAMPLE_MAGIC_WAND = "Sparkles nicely"\n',
+            encoding="utf-8",
+        )
+
+        self.server = dst_studio_web.create_server(
+            port=0,
+            game_home=str(self.game_home),
+            output_root=self.base / "studio_output",
+            backup_root=self.base / "studio_backups",
+            quiet=True,
+        )
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self._stop_server)
+        self.base_url = f"http://127.0.0.1:{self.server.server_port}"
+        self.token = self.server.studio_state.session_token
+
+    def _stop_server(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=3)
+
+    def _request(
+        self,
+        method: str,
+        path: str,
+        *,
+        body: bytes | dict | None = None,
+        headers: dict[str, str] | None = None,
+        include_token: bool = True,
+    ) -> tuple[int, dict[str, str], bytes]:
+        req_headers = dict(headers or {})
+        if include_token:
+            req_headers.setdefault("X-Studio-Token", self.token)
+        data: bytes | None = None
+        if isinstance(body, dict):
+            data = json.dumps(body, ensure_ascii=False).encode("utf-8")
+            req_headers.setdefault("Content-Type", "application/json")
+        elif isinstance(body, bytes):
+            data = body
+        req = urllib.request.Request(
+            f"{self.base_url}{path}",
+            data=data,
+            headers=req_headers,
+            method=method,
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
+        except urllib.error.HTTPError as err:
+            return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
+
+    def test_index_html_and_security_headers(self) -> None:
+        status, headers, raw = self._request("GET", "/", include_token=False)
+        self.assertEqual(status, 200)
+        self.assertIn("text/html", headers.get("content-type", ""))
+        self.assertEqual(headers.get("cache-control"), "no-store")
+        self.assertEqual(headers.get("x-content-type-options"), "nosniff")
+        csp = headers.get("content-security-policy", "")
+        self.assertIn("script-src 'nonce-", csp)
+        html_text = raw.decode("utf-8")
+        self.assertIn("饥荒联机版", html_text)
+        self.assertNotIn("https://cdn", html_text)
+        m = re.search(r'<meta name="studio-token" content="([^"]+)"', html_text)
+        self.assertIsNotNone(m)
+        self.assertEqual(m.group(1), self.token)
+
+    def test_security_rejects_missing_token_bad_origin_and_malformed_json(self) -> None:
+        status, _, body = self._request("GET", "/api/status", include_token=False)
+        self.assertEqual(status, 403)
+        self.assertEqual(json.loads(body)["error"]["code"], "forbidden_token")
+
+        status, _, body = self._request(
+            "POST",
+            "/api/parse-recipe",
+            body={"text": "木头:4"},
+            include_token=False,
+        )
+        self.assertEqual(status, 403)
+
+        status, _, body = self._request(
+            "POST",
+            "/api/parse-recipe",
+            body={"text": "木头:4"},
+            headers={"Origin": "http://evil.example"},
+        )
+        self.assertEqual(status, 403)
+        self.assertEqual(json.loads(body)["error"]["code"], "forbidden_origin")
+
+        status, _, body = self._request(
+            "POST",
+            "/api/parse-recipe",
+            body=b'{"text": "a", "text": "b"}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+        self.assertNotIn("Traceback", body.decode("utf-8"))
+
+        status, _, _ = self._request(
+            "POST",
+            "/api/parse-recipe",
+            body=b'{"text": NaN}',
+            headers={"Content-Type": "application/json"},
+        )
+        self.assertEqual(status, 400)
+
+    def test_status_templates_and_prompt(self) -> None:
+        st, _, raw = self._request("GET", "/api/status")
+        self.assertEqual(st, 200)
+        data = json.loads(raw)
+        self.assertTrue(data["ok"])
+        self.assertTrue(data["game_found"])
+        self.assertEqual(data["game_build"], "642000")
+        self.assertTrue(all(data["capabilities"].values()))
+
+        st, _, raw = self._request("GET", "/api/templates")
+        self.assertEqual(st, 200)
+        tpls = json.loads(raw)
+        ids = {t["id"] for t in tpls["templates"]}
+        self.assertEqual(ids, {"tweak", "weapon", "armor", "food", "structure", "buff", "follower", "character"})
+
+        st, _, raw = self._request("GET", "/api/prompt")
+        self.assertEqual(st, 200)
+        prompt_data = json.loads(raw)
+        self.assertIn("Don't Starve Together", prompt_data["prompt_text"])
+        self.assertIn("第一步", prompt_data["prompt_text"])
+
+    def test_parse_recipe_pack_tex_preview_and_generate_conflict_flow(self) -> None:
+        # 1. Parse Chinese recipe
+        st, _, raw = self._request(
+            "POST",
+            "/api/parse-recipe",
+            body={"text": "木头:4,金块:2", "template": "weapon", "tech": "SCIENCE_ONE"},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        parsed = json.loads(raw)
+        self.assertEqual(
+            parsed["recipe"]["ingredients"],
+            [{"item": "log", "count": 4}, {"item": "goldnugget", "count": 2}],
+        )
+
+        # 2. Pack Base64 PNG -> KTEX
+        png_b64 = base64.b64encode(_make_rgba_png_bytes(4, 4)).decode("ascii")
+        st, _, raw = self._request(
+            "POST",
+            "/api/pack-tex",
+            body={"png_base64": f"data:image/png;base64,{png_b64}", "name": "moon_spear_icon", "size": 64},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        tex_res = json.loads(raw)
+        self.assertEqual(tex_res["ktex_magic"], "KTEX")
+        asset_id = tex_res["asset_id"]
+
+        # 3. Preview with custom icon
+        spec = {
+            "schema_version": 1,
+            "template": "weapon",
+            "mod_id": "moon_spear",
+            "name": {"zh": "月光长矛", "en": "Moon Spear"},
+            "author": "Tester",
+            "version": "1.0.0",
+            "asset_profile": "spear",
+            "options": {"kind": "melee", "damage": 45, "durability": 200, "range": 1.5},
+            "recipe": parsed["recipe"],
+        }
+        st, _, raw = self._request("POST", "/api/preview", body={"spec": spec, "icon_asset_id": asset_id})
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        prev = json.loads(raw)
+        self.assertTrue(prev["contract"]["ok"])
+        self.assertIn("RegisterInventoryItemAtlas", prev["files"]["modmain.lua"])
+        self.assertIn("images/inventoryimages/moon_spear_icon.tex", prev["binary_assets"])
+
+        # 4. Generate & install cleanly
+        st, _, raw = self._request(
+            "POST",
+            "/api/generate",
+            body={"spec": spec, "icon_asset_id": asset_id, "install": True, "replace_confirmed": False},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        gen1 = json.loads(raw)
+        self.assertEqual(gen1["mode"], "installed")
+        self.assertTrue(gen1["lint"]["ok"])
+        self.assertTrue(gen1["asset_audit"]["ok"])
+        self.assertTrue((self.game_home / "mods" / "moon_spear" / "images" / "inventoryimages" / "moon_spear_icon.tex").is_file())
+
+        # 5. Re-installing same mod without confirmation returns 409 conflict
+        st, _, raw = self._request(
+            "POST",
+            "/api/generate",
+            body={"spec": spec, "install": True, "replace_confirmed": False},
+        )
+        self.assertEqual(st, 409)
+        self.assertEqual(json.loads(raw)["error"]["code"], "install_conflict")
+
+        # 6. Confirming replacement backs up previous version and succeeds
+        st, _, raw = self._request(
+            "POST",
+            "/api/generate",
+            body={"spec": spec, "install": True, "replace_confirmed": True},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        gen2 = json.loads(raw)
+        self.assertIsNotNone(gen2["backup_dir"])
+        self.assertTrue(Path(gen2["backup_dir"]).is_dir())
+
+    def test_doctor_paste_diagnosis(self) -> None:
+        sample_log = (
+            '[00:01:23]: [string "../mods/sample_mod/modmain.lua"]:18: variable \'MY_GLOBAL\' is not declared\n'
+            "LUA ERROR stack traceback:\n"
+            "\t=[C]:-1 in (field) error\n"
+            "\t../mods/sample_mod/modmain.lua:18 in (chunk) main\n"
+        )
+        st, _, raw = self._request("POST", "/api/doctor", body={"mode": "paste", "text": sample_log})
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        doc = json.loads(raw)
+        self.assertEqual(doc["status"], "diagnosed")
+        self.assertGreaterEqual(len(doc["cards"]), 1)
+        self.assertTrue(doc["cards"][0]["repair_template"])
+
+    def test_mods_lint_and_remix_flow(self) -> None:
+        st, _, raw = self._request("GET", "/api/mods")
+        self.assertEqual(st, 200)
+        mods = json.loads(raw)["mods"]
+        target = next((m for m in mods if m["dir_name"] == "sample_en_mod"), None)
+        self.assertIsNotNone(target)
+        mod_key = target["mod_key"]
+        self.assertRegex(mod_key, r"^[a-f0-9]{16}$")
+
+        st, _, raw = self._request("POST", "/api/lint", body={"mod_key": mod_key})
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        self.assertTrue(json.loads(raw)["lint_ok"])
+
+        st, _, raw = self._request("POST", "/api/remix/export", body={"mod_key": mod_key})
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        exported = json.loads(raw)
+        self.assertEqual(exported["summary"]["total_strings"], 2)
+
+        entries = exported["entries"]
+        entries[0]["zh"] = "魔法魔杖"
+        entries[1]["zh"] = "闪闪发光"
+
+        # Dry-run preview first
+        st, _, raw = self._request(
+            "POST",
+            "/api/remix/apply",
+            body={"mod_key": mod_key, "translations": entries, "confirmed": False},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        dry = json.loads(raw)
+        self.assertTrue(dry["preview"])
+        self.assertFalse((self.sample_mod / "scripts" / "dst_studio_i18n_zh.lua").exists())
+
+        # Confirmed apply
+        st, _, raw = self._request(
+            "POST",
+            "/api/remix/apply",
+            body={"mod_key": mod_key, "translations": entries, "confirmed": True},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        applied = json.loads(raw)
+        self.assertTrue(applied["applied"])
+        self.assertTrue(applied["lint"]["ok"])
+        self.assertTrue((self.sample_mod / "scripts" / "dst_studio_i18n_zh.lua").is_file())
+        self.assertTrue((self.sample_mod / "modmain.lua.bak").is_file())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

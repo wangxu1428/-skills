@@ -1,16 +1,36 @@
-# DST Mod Studio — Skill Routing Catalog
+# DST Mod Studio — Fast Routing & Skill Catalog
 
-Load only the **1–2 skills** directly required by the current task. Read `references/` and `assets/` on demand.
+> **Weak-Model Budget Rule**: Pick **1 playbook** below first. Only open `WEAK_MODEL_GUARDRAILS.md` or **1–2** deep `skills/<name>/SKILL.md` files when an API contract is uncertain.
 
-| Skill Directory | Domain Focus | Covers Topics | Primary Engine(s) |
-| :--- | :--- | :--- | :--- |
-| `skills/dst-source-graph` | Vanilla Source Graph & API Diff | `scripts.zip` read-only indexing, call-chain tracing, cross-version update impact | `dst_graph.py`, `dst_snapshot.py` |
-| `skills/dst-mod-architecture` | Mod Scaffolding, Runtime & Release | `modinfo`/`modmain`, Lua 5.1/`GLOBAL`/`__STRICT`, PostInit hooking, mod compat, Workshop release | `dst_lint.py` |
-| `skills/dst-entity-systems` | Prefabs, Components & Persistence | Prefab construction, `pristine()`, Component/Replica pairing, events/tasks lifecycle, save/load migration | `dst_graph.py`, `dst_lint.py` |
-| `skills/dst-networking-shards` | Multiplayer Sync & Cave Shards | `net_*` variables, Replica sync, Client/Server/Shard RPCs, cave portals & shard migration | `dst_graph.py`, `dst_lint.py` |
-| `skills/dst-behavior-combat` | Actions, SG, Brain & Combat | `Action`/`ComponentAction`, StateGraph & client prediction, Behaviour Tree Brain, weapons/projectiles, bosses | `dst_graph.py`, `dst_lint.py` |
-| `skills/dst-gameplay-survival` | Core Gameplay Systems | Inventory/containers, crafting/recipes, cooking, building/placers, buffs, followers/mounts, farming, weather, ocean/boats | `dst_graph.py` |
-| `skills/dst-character-design` | Playable Characters & Cosmetics | Character authoring, skilltrees, mod-owned visual variants/symbol overrides (compliant), localization & speech | `dst_graph.py`, `dst_asset_audit.py` |
-| `skills/dst-world-ui` | WorldGen, Maps & UI/Frontend | TaskSet/Task/Room, static layouts/setpieces/retrofitting, tiles/minimap, widgets, HUD/screens, client-only frontend | `dst_graph.py` |
-| `skills/dst-assets-vfx` | Art, SCML, Textures, FX & Shaders | Anim/Build/Atlas pipeline, character PNG parts, SCML animation audit, texture style, FX/VFX, audio/camera, shaders | `dst_asset_audit.py` |
-| `skills/dst-qa-verification` | Static Lint, Headless Server & Review | Lua 5.1 & sync linting, headless dedicated server regression, first-error log diagnosis, profiling, refactoring review | `dst_lint.py`, `dst_test_runner.py` |
+## 1. Quick Task -> Playbook -> Command Routing Tree
+
+| Task / Goal | Playbook (Read First) | Primary Command | Deep Skill (On-Demand) |
+|---|---|---|---|
+| Tweak vanilla numbers / multipliers | `playbooks/01-tweak-numbers.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template tweak --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
+| Create custom weapon | `playbooks/02-custom-weapon.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template weapon --out <MOD_DIR> --json` | `skills/dst-behavior-combat` |
+| Create crockpot food | `playbooks/03-custom-food.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template food --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
+| Create chest / workstation structure | `playbooks/04-structure-container.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template structure --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
+| Create armor / wearable equipment | `playbooks/05-armor-equipment.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template armor --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
+| Create timed buff / skill | `playbooks/06-buff-skill.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template buff --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
+| Create original playable character | `playbooks/07-original-character.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template character --out <MOD_DIR> --json` | `skills/dst-character-design` |
+| Diagnose & fix crash / log error | `playbooks/08-fix-crash-with-doctor.md` | `python scripts/dst_doctor.py --mod-dir <MOD_DIR> --json` | `skills/dst-qa-verification` |
+| Zero-code interactive mod wizard | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_wizard.py` | `skills/dst-mod-architecture` |
+| Check DST install / `scripts.zip` | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_locator.py --json` | `skills/dst-source-graph` |
+| Verify vanilla API / prefab / component | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_graph.py search "<symbol>" --json` | `skills/dst-source-graph` |
+| Static lint / asset / server verification | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_lint.py <MOD_DIR> --strict --json` | `skills/dst-qa-verification` |
+| Cross-version game update API diff | `skills/dst-source-graph/SKILL.md` | `python scripts/dst_snapshot.py diff <old.json> <new.json> --mod-dir <MOD_DIR> --json` | `skills/dst-source-graph` |
+
+## 2. Full Domain Skill Index (Load Only 1–2 On Demand)
+
+| Skill Directory | Domain Focus | Primary Script(s) |
+|---|---|---|
+| `skills/dst-source-graph` | Read-only `scripts.zip` indexing, call-chain tracing, cross-version API diff | `dst_locator.py`, `dst_graph.py`, `dst_snapshot.py` |
+| `skills/dst-mod-architecture` | `modinfo`/`modmain`, Lua 5.1/`GLOBAL`/`__STRICT`, PostInit hooks, Workshop release | `dst_scaffold.py`, `dst_wizard.py`, `dst_lint.py` |
+| `skills/dst-entity-systems` | Prefab construction, `SetPristine()`, Component/Replica, lifecycle, save/load migration | `dst_graph.py`, `dst_lint.py` |
+| `skills/dst-networking-shards` | `net_*` vars, Replica sync, Client/Server/Shard RPCs, cave shard migration | `dst_graph.py`, `dst_lint.py` |
+| `skills/dst-behavior-combat` | `Action`/`ComponentAction`, StateGraph, Brain BT, weapons/projectiles, bosses | `dst_graph.py`, `dst_lint.py` |
+| `skills/dst-gameplay-survival` | Inventory/containers, `AddRecipe2`, `AddCookerRecipe`, deploy/placers, buffs, farming, boats | `dst_scaffold.py`, `dst_graph.py` |
+| `skills/dst-character-design` | Original characters, skilltrees, compliant mod-owned variants, localization/speech | `dst_scaffold.py`, `dst_graph.py`, `dst_asset_audit.py` |
+| `skills/dst-world-ui` | WorldGen (TaskSet/Task/Room), static layouts, tiles/minimap, HUD/widgets, frontend | `dst_graph.py` |
+| `skills/dst-assets-vfx` | Anim/Build/Atlas, character PNG parts, SCML audit, textures, FX/VFX, audio, shaders | `dst_asset_audit.py` |
+| `skills/dst-qa-verification` | Lua 5.1 & sync lint, first-error log diagnosis, headless server regression, profiling | `dst_lint.py`, `dst_doctor.py`, `dst_test_runner.py` |

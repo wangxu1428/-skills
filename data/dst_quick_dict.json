@@ -1,0 +1,3031 @@
+{
+  "language": "zh-CN",
+  "source": {
+    "archive": "DST scripts.zip",
+    "translation": "scripts/languages/chinese_s.po",
+    "recipes": "recipes.lua",
+    "constants": "constants.lua",
+    "generated_from_local_game": true
+  },
+  "entries": [
+    {
+      "prefab_id": "acorn",
+      "en": "acorn",
+      "zh": "桦栗果",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "alterguardianhatshard",
+      "en": "alterguardianhatshard",
+      "zh": "启迪碎片",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "amulet",
+      "en": "amulet",
+      "zh": "重生护符",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "anchor",
+      "en": "anchor",
+      "zh": "锚",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "ancient_altar",
+      "en": "ancient altar",
+      "zh": "远古伪科学站",
+      "aliases": [
+        "远古",
+        "远古祭坛"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "ancient_altar_broken",
+      "en": "ancient altar broken",
+      "zh": "损坏的远古伪科学站",
+      "aliases": [
+        "破损远古祭坛"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "armor_bramble",
+      "en": "armor bramble",
+      "zh": "荆棘外壳",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armor_lunarplant",
+      "en": "armor lunarplant",
+      "zh": "亮茄盔甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armor_sanity",
+      "en": "armor sanity",
+      "zh": "暗夜甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armorgrass",
+      "en": "armorgrass",
+      "zh": "草甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armormarble",
+      "en": "armormarble",
+      "zh": "大理石甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armorruins",
+      "en": "armorruins",
+      "zh": "铥矿甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "armorwood",
+      "en": "armorwood",
+      "zh": "木甲",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "ash",
+      "en": "ash",
+      "zh": "灰烬",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "asparagus",
+      "en": "asparagus",
+      "zh": "芦笋",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "atrium_key",
+      "en": "atrium key",
+      "zh": "远古钥匙",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "axe",
+      "en": "axe",
+      "zh": "斧头",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "backpack",
+      "en": "backpack",
+      "zh": "背包",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "baconeggs",
+      "en": "baconeggs",
+      "zh": "培根煎蛋",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "balloons_empty",
+      "en": "balloons empty",
+      "zh": "一堆气球",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "barnacle",
+      "en": "barnacle",
+      "zh": "藤壶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "batnose",
+      "en": "batnose",
+      "zh": "裸露鼻孔",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "batwing",
+      "en": "batwing",
+      "zh": "洞穴蝙蝠翅膀",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "beardhair",
+      "en": "beardhair",
+      "zh": "胡须",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bearger_fur",
+      "en": "bearger fur",
+      "zh": "熊皮",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bedroll_furry",
+      "en": "bedroll furry",
+      "zh": "毛皮铺盖",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bedroll_straw",
+      "en": "bedroll straw",
+      "zh": "草席卷",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bee",
+      "en": "bee",
+      "zh": "蜜蜂",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "beefalowool",
+      "en": "beefalowool",
+      "zh": "牛毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "beehat",
+      "en": "beehat",
+      "zh": "养蜂帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "beeswax",
+      "en": "beeswax",
+      "zh": "蜂蜡",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "berries",
+      "en": "berries",
+      "zh": "浆果",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "berries_juicy",
+      "en": "berries juicy",
+      "zh": "多汁浆果",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "bird_egg",
+      "en": "bird egg",
+      "zh": "鸟蛋",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "birdtrap",
+      "en": "birdtrap",
+      "zh": "捕鸟陷阱",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "blackflag",
+      "en": "blackflag",
+      "zh": "黑旗",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "blue_cap",
+      "en": "blue cap",
+      "zh": "采摘的蓝蘑菇",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bluegem",
+      "en": "bluegem",
+      "zh": "蓝宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "bluemooneye",
+      "en": "bluemooneye",
+      "zh": "蓝色月眼",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "boards",
+      "en": "boards",
+      "zh": "木板",
+      "aliases": [
+        "木板"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "boat",
+      "en": "boat",
+      "zh": "船",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "boat_item",
+      "en": "boat item",
+      "zh": "船套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "boneshard",
+      "en": "boneshard",
+      "zh": "骨头碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "book_brimstone",
+      "en": "book brimstone",
+      "zh": "末日将至！",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "book_horticulture",
+      "en": "book horticulture",
+      "zh": "园艺学简编版",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "book_light",
+      "en": "book light",
+      "zh": "永恒之光",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "butter",
+      "en": "butter",
+      "zh": "黄油",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "butterflymuffin",
+      "en": "butterflymuffin",
+      "zh": "蝴蝶松饼",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "butterflywings",
+      "en": "butterflywings",
+      "zh": "蝴蝶翅膀",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "cactus_flower",
+      "en": "cactus flower",
+      "zh": "仙人掌花",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "campfire",
+      "en": "campfire",
+      "zh": "营火",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "canary_poisoned",
+      "en": "canary poisoned",
+      "zh": "金丝雀（中毒）",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cane",
+      "en": "cane",
+      "zh": "步行手杖",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnival_plaza_kit",
+      "en": "carnival plaza kit",
+      "zh": "鸦年华树苗",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnival_prizebooth_kit",
+      "en": "carnival prizebooth kit",
+      "zh": "奖品摊位套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnival_prizeticket",
+      "en": "carnival prizeticket",
+      "zh": "奖票",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalcannon_confetti_kit",
+      "en": "carnivalcannon confetti kit",
+      "zh": "彩纸大炮套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalcannon_sparkle_kit",
+      "en": "carnivalcannon sparkle kit",
+      "zh": "亮片大炮套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalcannon_streamer_kit",
+      "en": "carnivalcannon streamer kit",
+      "zh": "彩带大炮套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_banner_kit",
+      "en": "carnivaldecor banner kit",
+      "zh": "光线捕捉器套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride1_kit",
+      "en": "carnivaldecor eggride1 kit",
+      "zh": "迷你摩天轮套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride2_kit",
+      "en": "carnivaldecor eggride2 kit",
+      "zh": "迷你旋转秋千套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride3_kit",
+      "en": "carnivaldecor eggride3 kit",
+      "zh": "迷你摆锤套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride4_kit",
+      "en": "carnivaldecor eggride4 kit",
+      "zh": "迷你跳楼机套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride5_kit",
+      "en": "carnivaldecor eggride5 kit",
+      "zh": "迷你旋转蛋杯套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_eggride6_kit",
+      "en": "carnivaldecor eggride6 kit",
+      "zh": "迷你过山车套装",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "carnivaldecor_figure_kit",
+      "en": "carnivaldecor figure kit",
+      "zh": "绿色神秘盒子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_figure_kit_season2",
+      "en": "carnivaldecor figure kit season2",
+      "zh": "黄色神秘盒子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_figure_kit_season3",
+      "en": "carnivaldecor figure kit season3",
+      "zh": "红色神秘盒子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_lamp_kit",
+      "en": "carnivaldecor lamp kit",
+      "zh": "盛夏夜灯套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivaldecor_plant_kit",
+      "en": "carnivaldecor plant kit",
+      "zh": "微型树套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_feedchicks_kit",
+      "en": "carnivalgame feedchicks kit",
+      "zh": "鸟鸟吃虫虫套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_golf_hole_kit",
+      "en": "carnivalgame golf hole kit",
+      "zh": "迷你高尔夫旗洞套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_golf_tee_kit",
+      "en": "carnivalgame golf tee kit",
+      "zh": "迷你高尔夫落球器套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_herding_kit",
+      "en": "carnivalgame herding kit",
+      "zh": "追蛋套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_memory_kit",
+      "en": "carnivalgame memory kit",
+      "zh": "篮中蛋套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_puckdrop_kit",
+      "en": "carnivalgame puckdrop kit",
+      "zh": "鸟房落球套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_shooting_kit",
+      "en": "carnivalgame shooting kit",
+      "zh": "保卫鸟巢套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carnivalgame_wheelspin_kit",
+      "en": "carnivalgame wheelspin kit",
+      "zh": "布谷鸟转盘套装",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "carrot",
+      "en": "carrot",
+      "zh": "胡萝卜",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "cave_banana",
+      "en": "cave banana",
+      "zh": "香蕉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "charcoal",
+      "en": "charcoal",
+      "zh": "木炭",
+      "aliases": [
+        "木炭"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "chestupgrade_stacksize",
+      "en": "chestupgrade stacksize",
+      "zh": "弹性空间制造器",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "compass",
+      "en": "compass",
+      "zh": "指南针",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "compostwrap",
+      "en": "compostwrap",
+      "zh": "肥料包",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cookedmeat",
+      "en": "cookedmeat",
+      "zh": "熟肉",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "cookiecuttershell",
+      "en": "cookiecuttershell",
+      "zh": "饼干切割机壳",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "coolant",
+      "en": "coolant",
+      "zh": "核化液",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "coontail",
+      "en": "coontail",
+      "zh": "猫尾",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "corn",
+      "en": "corn",
+      "zh": "玉米",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "crow",
+      "en": "crow",
+      "zh": "乌鸦",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cutgrass",
+      "en": "cutgrass",
+      "zh": "采下的草",
+      "aliases": [
+        "草",
+        "割下的草"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cutlichen",
+      "en": "cutlichen",
+      "zh": "苔藓",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cutreeds",
+      "en": "cutreeds",
+      "zh": "采下的芦苇",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "cutstone",
+      "en": "cutstone",
+      "zh": "石砖",
+      "aliases": [
+        "石砖",
+        "切石"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "deerclops_eyeball",
+      "en": "deerclops eyeball",
+      "zh": "独眼巨鹿眼球",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "desiccant",
+      "en": "desiccant",
+      "zh": "小包干燥剂",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "dragon_scales",
+      "en": "dragon scales",
+      "zh": "鳞片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "dragonfruit",
+      "en": "dragonfruit",
+      "zh": "火龙果",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "dreadstone",
+      "en": "dreadstone",
+      "zh": "绝望石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "driftwood_log",
+      "en": "driftwood log",
+      "zh": "浮木桩",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "dug_berrybush",
+      "en": "dug berrybush",
+      "zh": "浆果丛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "durian",
+      "en": "durian",
+      "zh": "榴莲",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "eggplant",
+      "en": "eggplant",
+      "zh": "茄子",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "endtable",
+      "en": "endtable",
+      "zh": "茶几",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "feather_canary",
+      "en": "feather canary",
+      "zh": "黄色羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "feather_crow",
+      "en": "feather crow",
+      "zh": "黑色羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "feather_robin",
+      "en": "feather robin",
+      "zh": "红色羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "feather_robin_winter",
+      "en": "feather robin winter",
+      "zh": "蓝色羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "featherhat",
+      "en": "featherhat",
+      "zh": "羽毛帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "featherpencil",
+      "en": "featherpencil",
+      "zh": "羽毛笔",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "fertilizer",
+      "en": "fertilizer",
+      "zh": "便便桶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "fig",
+      "en": "fig",
+      "zh": "无花果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "fireflies",
+      "en": "fireflies",
+      "zh": "萤火虫",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "firenettles_dried",
+      "en": "firenettles dried",
+      "zh": "干火荨麻叶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "firepit",
+      "en": "firepit",
+      "zh": "火坑",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "fish",
+      "en": "fish",
+      "zh": "鱼",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "fishsticks",
+      "en": "fishsticks",
+      "zh": "炸鱼排",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "flint",
+      "en": "flint",
+      "zh": "燧石",
+      "aliases": [
+        "燧石"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "flowersalad",
+      "en": "flowersalad",
+      "zh": "花沙拉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "foliage",
+      "en": "foliage",
+      "zh": "蕨叶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "foliage_dried",
+      "en": "foliage dried",
+      "zh": "干蕨叶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "footballhat",
+      "en": "footballhat",
+      "zh": "橄榄球头盔",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "forgetmelots",
+      "en": "forgetmelots",
+      "zh": "必忘我",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "forgetmelots_dried",
+      "en": "forgetmelots dried",
+      "zh": "干必忘我",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "froglegs",
+      "en": "froglegs",
+      "zh": "蛙腿",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "furtuft",
+      "en": "furtuft",
+      "zh": "毛丛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "garlic",
+      "en": "garlic",
+      "zh": "大蒜",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "gears",
+      "en": "gears",
+      "zh": "齿轮",
+      "aliases": [
+        "齿轮"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "gelblob_bottle",
+      "en": "gelblob bottle",
+      "zh": "恶液罐",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "ghostflower",
+      "en": "ghostflower",
+      "zh": "哀悼荣耀",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "glommerfuel",
+      "en": "glommerfuel",
+      "zh": "格罗姆的黏液",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "gnarwail_horn",
+      "en": "gnarwail horn",
+      "zh": "一角鲸的角",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "goatmilk",
+      "en": "goatmilk",
+      "zh": "带电的羊奶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "goggleshat",
+      "en": "goggleshat",
+      "zh": "时髦的护目镜",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "goldenaxe",
+      "en": "goldenaxe",
+      "zh": "黄金斧头",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "goldenpickaxe",
+      "en": "goldenpickaxe",
+      "zh": "黄金鹤嘴锄",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "goldnugget",
+      "en": "goldnugget",
+      "zh": "金块",
+      "aliases": [
+        "金块"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "goose_feather",
+      "en": "goose feather",
+      "zh": "麋鹿鹅羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "green_cap",
+      "en": "green cap",
+      "zh": "采摘的绿蘑菇",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "greengem",
+      "en": "greengem",
+      "zh": "绿宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "guacamole",
+      "en": "guacamole",
+      "zh": "鳄梨酱",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "guano",
+      "en": "guano",
+      "zh": "鸟粪",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "gunpowder",
+      "en": "gunpowder",
+      "zh": "火药",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "hammer",
+      "en": "hammer",
+      "zh": "锤子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "healingsalve",
+      "en": "healingsalve",
+      "zh": "治疗药膏",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "heatrock",
+      "en": "heatrock",
+      "zh": "暖石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "honey",
+      "en": "honey",
+      "zh": "蜂蜜",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "honeycomb",
+      "en": "honeycomb",
+      "zh": "蜜脾",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "horn",
+      "en": "horn",
+      "zh": "牛角",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "horrorfuel",
+      "en": "horrorfuel",
+      "zh": "纯粹恐惧",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "hotchili",
+      "en": "hotchili",
+      "zh": "辣椒炖肉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "houndstooth",
+      "en": "houndstooth",
+      "zh": "犬牙",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "ice",
+      "en": "ice",
+      "zh": "冰",
+      "aliases": [
+        "冰"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "icebox",
+      "en": "icebox",
+      "zh": "冰箱",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "icestaff",
+      "en": "icestaff",
+      "zh": "冰魔杖",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "icestaff2",
+      "en": "icestaff2",
+      "zh": "闪冻魔杖",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "kelp",
+      "en": "kelp",
+      "zh": "海带叶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lantern",
+      "en": "lantern",
+      "zh": "提灯",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lavae_cocoon",
+      "en": "lavae cocoon",
+      "zh": "冷冻虫卵",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lightbulb",
+      "en": "lightbulb",
+      "zh": "荧光果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lightninggoathorn",
+      "en": "lightninggoathorn",
+      "zh": "伏特羊角",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "livinglog",
+      "en": "livinglog",
+      "zh": "活木头",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "log",
+      "en": "log",
+      "zh": "木头",
+      "aliases": [
+        "木头",
+        "木材",
+        "原木"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lucky_goldnugget",
+      "en": "lucky goldnugget",
+      "zh": "幸运金块",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lucy",
+      "en": "lucy",
+      "zh": "露西斧",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "lunarplant_husk",
+      "en": "lunarplant husk",
+      "zh": "亮茄外壳",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "malbatross_beak",
+      "en": "malbatross beak",
+      "zh": "邪天翁喙",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "malbatross_feather",
+      "en": "malbatross feather",
+      "zh": "邪天翁羽毛",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "malbatross_feathered_weave",
+      "en": "malbatross feathered weave",
+      "zh": "羽毛帆布",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mandrake",
+      "en": "mandrake",
+      "zh": "曼德拉草",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "manrabbit_tail",
+      "en": "manrabbit tail",
+      "zh": "兔绒",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "marble",
+      "en": "marble",
+      "zh": "大理石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mast",
+      "en": "mast",
+      "zh": "桅杆",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "meat",
+      "en": "meat",
+      "zh": "肉",
+      "aliases": [
+        "肉"
+      ],
+      "category": "food"
+    },
+    {
+      "prefab_id": "meat_dried",
+      "en": "meat dried",
+      "zh": "肉干",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "messagebottleempty",
+      "en": "messagebottleempty",
+      "zh": "空瓶子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "milkywhites",
+      "en": "milkywhites",
+      "zh": "乳白物",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "minerhat",
+      "en": "minerhat",
+      "zh": "矿工帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "miniflare",
+      "en": "miniflare",
+      "zh": "信号弹",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "minotaurhorn",
+      "en": "minotaurhorn",
+      "zh": "守护者之角",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mitegland",
+      "en": "mitegland",
+      "zh": "火腺",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mole",
+      "en": "mole",
+      "zh": "鼹鼠",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "monkey_mediumhat",
+      "en": "monkey mediumhat",
+      "zh": "船长的三角帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "monsterlasagna",
+      "en": "monsterlasagna",
+      "zh": "怪物千层饼",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "monstermeat",
+      "en": "monstermeat",
+      "zh": "怪物肉",
+      "aliases": [
+        "怪物肉",
+        "怪兽肉"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "monstermeat_dried",
+      "en": "monstermeat dried",
+      "zh": "怪物肉干",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "moon_cap",
+      "en": "moon cap",
+      "zh": "月亮蘑菇",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moon_tree_blossom",
+      "en": "moon tree blossom",
+      "zh": "月树花",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moon_tree_blossom_dried",
+      "en": "moon tree blossom dried",
+      "zh": "干月树花",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonbutterfly",
+      "en": "moonbutterfly",
+      "zh": "月蛾",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "moonbutterflywings",
+      "en": "moonbutterflywings",
+      "zh": "月蛾翅膀",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "moonglass",
+      "en": "moonglass",
+      "zh": "月亮碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonglass_charged",
+      "en": "moonglass charged",
+      "zh": "注能月亮碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonrockcrater",
+      "en": "moonrockcrater",
+      "zh": "带孔月岩",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonrocknugget",
+      "en": "moonrocknugget",
+      "zh": "月岩",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonrockseed",
+      "en": "moonrockseed",
+      "zh": "天体宝球",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonstorm_spark",
+      "en": "moonstorm spark",
+      "zh": "月熠",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "moonstorm_static_item",
+      "en": "moonstorm static item",
+      "zh": "约束静电",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mosquito",
+      "en": "mosquito",
+      "zh": "蚊子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "mosquitosack",
+      "en": "mosquitosack",
+      "zh": "蚊子血囊",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "nightmare_timepiece",
+      "en": "nightmare timepiece",
+      "zh": "铥矿徽章",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "nightmarefuel",
+      "en": "nightmarefuel",
+      "zh": "噩梦燃料",
+      "aliases": [
+        "噩梦燃料",
+        "暗影燃料"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "nitre",
+      "en": "nitre",
+      "zh": "硝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "nonslipgrit",
+      "en": "nonslipgrit",
+      "zh": "防滑粉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "oar",
+      "en": "oar",
+      "zh": "桨",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "oceanfish_small_9_inv",
+      "en": "oceanfish small 9 inv",
+      "zh": "口水鱼",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "oceanfishingbobber_ball",
+      "en": "oceanfishingbobber ball",
+      "zh": "木球浮漂",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "onion",
+      "en": "onion",
+      "zh": "洋葱",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "opalpreciousgem",
+      "en": "opalpreciousgem",
+      "zh": "彩虹宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "orangegem",
+      "en": "orangegem",
+      "zh": "橙宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "orangemooneye",
+      "en": "orangemooneye",
+      "zh": "橙色月眼",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "palmcone_scale",
+      "en": "palmcone scale",
+      "zh": "棕榈松果树鳞片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "papyrus",
+      "en": "papyrus",
+      "zh": "莎草纸",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pepper",
+      "en": "pepper",
+      "zh": "辣椒",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "petals",
+      "en": "petals",
+      "zh": "花瓣",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "petals_dried",
+      "en": "petals dried",
+      "zh": "干花瓣",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "petals_evil",
+      "en": "petals evil",
+      "zh": "深色花瓣",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "petals_evil_dried",
+      "en": "petals evil dried",
+      "zh": "干深色花瓣",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "phlegm",
+      "en": "phlegm",
+      "zh": "脓鼻涕",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pickaxe",
+      "en": "pickaxe",
+      "zh": "鹤嘴锄",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "piggyback",
+      "en": "piggyback",
+      "zh": "猪皮包",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pigskin",
+      "en": "pigskin",
+      "zh": "猪皮",
+      "aliases": [
+        "猪皮"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pinecone",
+      "en": "pinecone",
+      "zh": "松果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pitchfork",
+      "en": "pitchfork",
+      "zh": "干草叉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "plantmeat",
+      "en": "plantmeat",
+      "zh": "叶肉",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "plantregistryhat",
+      "en": "plantregistryhat",
+      "zh": "耕作先驱帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "pocketwatch_dismantler",
+      "en": "pocketwatch dismantler",
+      "zh": "钟表匠工具",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pocketwatch_parts",
+      "en": "pocketwatch parts",
+      "zh": "时间碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pocketwatch_recall",
+      "en": "pocketwatch recall",
+      "zh": "溯源表",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "polly_rogershat",
+      "en": "polly rogershat",
+      "zh": "波莉·罗杰的帽子",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "pomegranate",
+      "en": "pomegranate",
+      "zh": "石榴",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pondfish",
+      "en": "pondfish",
+      "zh": "淡水鱼",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "poop",
+      "en": "poop",
+      "zh": "粪肥",
+      "aliases": [
+        "粪便",
+        "便便"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "portablecookpot",
+      "en": "portablecookpot",
+      "zh": "便携烹饪锅",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "potato",
+      "en": "potato",
+      "zh": "土豆",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "pumpkin",
+      "en": "pumpkin",
+      "zh": "南瓜",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "pumpkin_seeds",
+      "en": "pumpkin seeds",
+      "zh": "尖种子",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "purebrilliance",
+      "en": "purebrilliance",
+      "zh": "纯粹辉煌",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "purplegem",
+      "en": "purplegem",
+      "zh": "紫宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "purplemooneye",
+      "en": "purplemooneye",
+      "zh": "紫色月眼",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rabbit",
+      "en": "rabbit",
+      "zh": "兔子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rainhat",
+      "en": "rainhat",
+      "zh": "雨帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "razor",
+      "en": "razor",
+      "zh": "剃刀",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "red_cap",
+      "en": "red cap",
+      "zh": "采摘的红蘑菇",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "red_mushroomhat",
+      "en": "red mushroomhat",
+      "zh": "红蘑菇帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "redgem",
+      "en": "redgem",
+      "zh": "红宝石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "refined_dust",
+      "en": "refined dust",
+      "zh": "尘土块",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "researchlab",
+      "en": "researchlab",
+      "zh": "科学机器",
+      "aliases": [
+        "一本",
+        "科学机器"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "researchlab2",
+      "en": "researchlab2",
+      "zh": "炼金引擎",
+      "aliases": [
+        "二本",
+        "炼金引擎"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "researchlab3",
+      "en": "researchlab3",
+      "zh": "暗影操控器",
+      "aliases": [
+        "魔法一本",
+        "灵子分解器"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "researchlab4",
+      "en": "researchlab4",
+      "zh": "灵子分解器",
+      "aliases": [
+        "魔法二本",
+        "暗影操纵器"
+      ],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "reviver",
+      "en": "reviver",
+      "zh": "告密的心",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rock_avocado_fruit",
+      "en": "rock avocado fruit",
+      "zh": "石果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rocks",
+      "en": "rocks",
+      "zh": "石头",
+      "aliases": [
+        "石头",
+        "石块",
+        "岩石"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rope",
+      "en": "rope",
+      "zh": "绳子",
+      "aliases": [
+        "绳子",
+        "绳索"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "rottenegg",
+      "en": "rottenegg",
+      "zh": "腐烂鸟蛋",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "royal_jelly",
+      "en": "royal jelly",
+      "zh": "蜂王浆",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "saltbox",
+      "en": "saltbox",
+      "zh": "盐盒",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "saltrock",
+      "en": "saltrock",
+      "zh": "盐晶",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "scandata",
+      "en": "scandata",
+      "zh": "生物数据",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "security_pulse_cage",
+      "en": "security pulse cage",
+      "zh": "火花柜",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "security_pulse_cage_full",
+      "en": "security pulse cage full",
+      "zh": "火花柜",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "seeds",
+      "en": "seeds",
+      "zh": "种子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "sewing_kit",
+      "en": "sewing kit",
+      "zh": "针线包",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "sewing_tape",
+      "en": "sewing tape",
+      "zh": "可靠的胶布",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "shadowheart_infused",
+      "en": "shadowheart infused",
+      "zh": "附身暗影心房",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "shovel",
+      "en": "shovel",
+      "zh": "铲子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "shroom_skin",
+      "en": "shroom skin",
+      "zh": "蘑菇皮",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "silk",
+      "en": "silk",
+      "zh": "蜘蛛丝",
+      "aliases": [
+        "蜘蛛丝",
+        "蜘蛛网"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "singingshell_octave3",
+      "en": "singingshell octave3",
+      "zh": "低音贝壳钟",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "slingshot_frame_wagpunk_0",
+      "en": "slingshot frame wagpunk 0",
+      "zh": "废料弹弓框",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "slurper_pelt",
+      "en": "slurper pelt",
+      "zh": "啜食者皮",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "slurtle_shellpieces",
+      "en": "slurtle shellpieces",
+      "zh": "外壳碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "slurtlehat",
+      "en": "slurtlehat",
+      "zh": "背壳头盔",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "slurtleslime",
+      "en": "slurtleslime",
+      "zh": "蛞蝓龟黏液",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "smallmeat",
+      "en": "smallmeat",
+      "zh": "小肉",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "spear",
+      "en": "spear",
+      "zh": "长矛",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "spear_wathgrithr",
+      "en": "spear wathgrithr",
+      "zh": "战斗长矛",
+      "aliases": [],
+      "category": "weapon"
+    },
+    {
+      "prefab_id": "spidergland",
+      "en": "spidergland",
+      "zh": "蜘蛛腺",
+      "aliases": [
+        "蜘蛛腺体"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "spoiled_fish",
+      "en": "spoiled fish",
+      "zh": "变质的鱼",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "spoiled_fish_small",
+      "en": "spoiled fish small",
+      "zh": "变质的小鱼块",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "spoiled_food",
+      "en": "spoiled food",
+      "zh": "腐烂物",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "spore_medium",
+      "en": "spore medium",
+      "zh": "红色孢子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "spore_small",
+      "en": "spore small",
+      "zh": "绿色孢子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "spore_tall",
+      "en": "spore tall",
+      "zh": "蓝色孢子",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "steelwool",
+      "en": "steelwool",
+      "zh": "钢丝绵",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "stinger",
+      "en": "stinger",
+      "zh": "针刺",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "strawhat",
+      "en": "strawhat",
+      "zh": "草帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "stuffedeggplant",
+      "en": "stuffedeggplant",
+      "zh": "酿茄子",
+      "aliases": [],
+      "category": "food"
+    },
+    {
+      "prefab_id": "succulent_picked",
+      "en": "succulent picked",
+      "zh": "多肉植物",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "succulent_picked_dried",
+      "en": "succulent picked dried",
+      "zh": "干多肉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "sweatervest",
+      "en": "sweatervest",
+      "zh": "犬牙背心",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "taffy",
+      "en": "taffy",
+      "zh": "太妃糖",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "tent",
+      "en": "tent",
+      "zh": "帐篷",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "tentaclespots",
+      "en": "tentaclespots",
+      "zh": "触手皮",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "thulecite",
+      "en": "thulecite",
+      "zh": "铥矿",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "thulecite_pieces",
+      "en": "thulecite pieces",
+      "zh": "铥矿碎片",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "thulecitebugnet",
+      "en": "thulecitebugnet",
+      "zh": "铥矿捕虫网",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "tillweed",
+      "en": "tillweed",
+      "zh": "犁地草",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "tillweed_dried",
+      "en": "tillweed dried",
+      "zh": "干犁地草",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "tomato",
+      "en": "tomato",
+      "zh": "番茄",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "tophat",
+      "en": "tophat",
+      "zh": "高礼帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "torch",
+      "en": "torch",
+      "zh": "火炬",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "townportaltalisman",
+      "en": "townportaltalisman",
+      "zh": "沙之石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "trailmix",
+      "en": "trailmix",
+      "zh": "什锦干果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "transistor",
+      "en": "transistor",
+      "zh": "电子元件",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "trap",
+      "en": "trap",
+      "zh": "陷阱",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "trinket_6",
+      "en": "trinket 6",
+      "zh": "烂电线",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "trunk_summer",
+      "en": "trunk summer",
+      "zh": "象鼻",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "trunk_winter",
+      "en": "trunk winter",
+      "zh": "冬象鼻",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "turf_carpetfloor",
+      "en": "turf carpetfloor",
+      "zh": "地毯地板",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "turf_marsh",
+      "en": "turf marsh",
+      "zh": "沼泽地皮",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "twigs",
+      "en": "twigs",
+      "zh": "树枝",
+      "aliases": [
+        "树枝",
+        "小树枝"
+      ],
+      "category": "material"
+    },
+    {
+      "prefab_id": "umbrella",
+      "en": "umbrella",
+      "zh": "雨伞",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "vault_key",
+      "en": "vault key",
+      "zh": "钥石",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "vault_orb",
+      "en": "vault orb",
+      "zh": "传送宝珠",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "vault_pillar_guard_piece_1",
+      "en": "vault pillar guard piece 1",
+      "zh": "戍卫塔核心",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "vault_pillar_guard_piece_2",
+      "en": "vault pillar guard piece 2",
+      "zh": "火花插槽",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "vault_pillar_guard_piece_3",
+      "en": "vault pillar guard piece 3",
+      "zh": "曲柄关节器",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "voidcloth",
+      "en": "voidcloth",
+      "zh": "暗影碎布",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wagboss_robot_creation_parts",
+      "en": "wagboss robot creation parts",
+      "zh": "战争瓦器人零件",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wagpunk_bits",
+      "en": "wagpunk bits",
+      "zh": "废料",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "walrus_tusk",
+      "en": "walrus tusk",
+      "zh": "海象牙",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "waterballoon",
+      "en": "waterballoon",
+      "zh": "水球",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "watermelon",
+      "en": "watermelon",
+      "zh": "西瓜",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "waxpaper",
+      "en": "waxpaper",
+      "zh": "蜡纸",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wetgoop",
+      "en": "wetgoop",
+      "zh": "潮湿黏糊",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "winona_machineparts_1",
+      "en": "winona machineparts 1",
+      "zh": "小玩意",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "winona_machineparts_2",
+      "en": "winona machineparts 2",
+      "zh": "小机械",
+      "aliases": [],
+      "category": "structure"
+    },
+    {
+      "prefab_id": "winterhat",
+      "en": "winterhat",
+      "zh": "冬帽",
+      "aliases": [],
+      "category": "armor"
+    },
+    {
+      "prefab_id": "wintersfeastfuel",
+      "en": "wintersfeastfuel",
+      "zh": "节日欢愉",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wormlight",
+      "en": "wormlight",
+      "zh": "发光浆果",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wortox_soul",
+      "en": "wortox soul",
+      "zh": "灵魂",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_light",
+      "en": "wx78module light",
+      "zh": "照明电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_maxhealth",
+      "en": "wx78module maxhealth",
+      "zh": "强化电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_maxhunger1",
+      "en": "wx78module maxhunger1",
+      "zh": "胃增益电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_maxsanity",
+      "en": "wx78module maxsanity",
+      "zh": "超级处理器电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_maxsanity1",
+      "en": "wx78module maxsanity1",
+      "zh": "处理器电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "wx78module_movespeed",
+      "en": "wx78module movespeed",
+      "zh": "加速电路",
+      "aliases": [],
+      "category": "material"
+    },
+    {
+      "prefab_id": "yellowgem",
+      "en": "yellowgem",
+      "zh": "黄宝石",
+      "aliases": [],
+      "category": "material"
+    }
+  ],
+  "tech": [
+    {
+      "id": "TECH.NONE",
+      "zh": "无需科技原型",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SCIENCE_ONE",
+      "zh": "科学一级解锁条件",
+      "aliases": [
+        "一本"
+      ]
+    },
+    {
+      "id": "TECH.SCIENCE_TWO",
+      "zh": "科学二级解锁条件",
+      "aliases": [
+        "二本",
+        "科学二本"
+      ]
+    },
+    {
+      "id": "TECH.SCIENCE_THREE",
+      "zh": "科学三级解锁条件",
+      "aliases": [
+        "三本"
+      ]
+    },
+    {
+      "id": "TECH.MAGIC_TWO",
+      "zh": "魔法二级解锁条件",
+      "aliases": [
+        "魔法一本"
+      ]
+    },
+    {
+      "id": "TECH.MAGIC_THREE",
+      "zh": "魔法三级解锁条件",
+      "aliases": [
+        "魔法二本"
+      ]
+    },
+    {
+      "id": "TECH.ANCIENT_TWO",
+      "zh": "远古知识二级解锁条件",
+      "aliases": [
+        "远古二本"
+      ]
+    },
+    {
+      "id": "TECH.ANCIENT_THREE",
+      "zh": "远古知识三级解锁条件",
+      "aliases": [
+        "远古三本"
+      ]
+    },
+    {
+      "id": "TECH.ANCIENT_FOUR",
+      "zh": "远古知识四级解锁条件",
+      "aliases": [
+        "远古"
+      ]
+    },
+    {
+      "id": "TECH.CELESTIAL_ONE",
+      "zh": "天体一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CELESTIAL_THREE",
+      "zh": "天体三级解锁条件",
+      "aliases": [
+        "天体",
+        "月台"
+      ]
+    },
+    {
+      "id": "TECH.MOON_ALTAR_TWO",
+      "zh": "MOON ALTAR TWO科技解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SHADOW_TWO",
+      "zh": "暗影二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARTOGRAPHY_TWO",
+      "zh": "制图二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SEAFARING_ONE",
+      "zh": "航海一级解锁条件",
+      "aliases": [
+        "航海"
+      ]
+    },
+    {
+      "id": "TECH.SEAFARING_TWO",
+      "zh": "航海二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SCULPTING_ONE",
+      "zh": "雕塑一级解锁条件",
+      "aliases": [
+        "雕塑"
+      ]
+    },
+    {
+      "id": "TECH.SCULPTING_TWO",
+      "zh": "雕塑二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.ORPHANAGE_ONE",
+      "zh": "宠物收容一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.PERDOFFERING_ONE",
+      "zh": "火鸡祭坛供奉一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.PERDOFFERING_THREE",
+      "zh": "火鸡祭坛供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.WARGOFFERING_THREE",
+      "zh": "战争祭坛供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.PIGOFFERING_THREE",
+      "zh": "猪王供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARRATOFFERING_THREE",
+      "zh": "鼹鼠供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.BEEFOFFERING_THREE",
+      "zh": "皮弗娄牛供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CATCOONOFFERING_THREE",
+      "zh": "浣猫供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.RABBITOFFERING_THREE",
+      "zh": "兔人供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.DRAGONOFFERING_THREE",
+      "zh": "龙蝇供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.WORMOFFERING_THREE",
+      "zh": "蠕虫供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.KNIGHTOFFERING_THREE",
+      "zh": "发条骑士供奉三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.MADSCIENCE_ONE",
+      "zh": "疯狂科学一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARNIVAL_PRIZESHOP_ONE",
+      "zh": "蟹年华奖品商店一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARNIVAL_HOSTSHOP_ONE",
+      "zh": "蟹年华主持人商店一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARNIVAL_HOSTSHOP_THREE",
+      "zh": "蟹年华主持人商店三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.FOODPROCESSING_ONE",
+      "zh": "食物加工一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.FISHING_ONE",
+      "zh": "钓鱼一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.FISHING_TWO",
+      "zh": "钓鱼二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.HERMITCRABSHOP_ONE",
+      "zh": "寄居蟹商店一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.HERMITCRABSHOP_THREE",
+      "zh": "寄居蟹商店三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.HERMITCRABSHOP_FIVE",
+      "zh": "寄居蟹商店五级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.HERMITCRABSHOP_SEVEN",
+      "zh": "寄居蟹商店七级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SHELLWEAVER_ONE",
+      "zh": "贝壳编织一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SHELLWEAVER_THREE",
+      "zh": "贝壳编织三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.RABBITKINGSHOP_TWO",
+      "zh": "兔王商店二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.WAGPUNK_WORKSTATION_TWO",
+      "zh": "发条装置工作台二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.TURFCRAFTING_ONE",
+      "zh": "地皮制作一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.TURFCRAFTING_TWO",
+      "zh": "地皮制作二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.MASHTURFCRAFTING_TWO",
+      "zh": "蘑菇地皮制作二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.WINTERSFEASTCOOKING_ONE",
+      "zh": "冬季盛宴烹饪一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.HALLOWED_NIGHTS",
+      "zh": "万圣夜活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.WINTERS_FEAST",
+      "zh": "冬季盛宴活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTG",
+      "zh": "猪年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTV",
+      "zh": "火鸡年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTP",
+      "zh": "兔年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTC",
+      "zh": "浣猫年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTB",
+      "zh": "牛年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOT_CATCOON",
+      "zh": "浣猫年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTR",
+      "zh": "兔年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTD",
+      "zh": "龙年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTS",
+      "zh": "蛇年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.YOTH",
+      "zh": "马年活动配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.LOST",
+      "zh": "失落科技配方解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SPIDERCRAFT_ONE",
+      "zh": "蜘蛛制作一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.ROBOTMODULECRAFT_ONE",
+      "zh": "机器人模块制作一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.BOOKCRAFT_ONE",
+      "zh": "书籍制作一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.LUNARFORGING_ONE",
+      "zh": "月亮锻造一级解锁条件",
+      "aliases": [
+        "月亮锻炉"
+      ]
+    },
+    {
+      "id": "TECH.LUNARFORGING_TWO",
+      "zh": "月亮锻造二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.SHADOWFORGING_ONE",
+      "zh": "暗影锻造一级解锁条件",
+      "aliases": [
+        "暗影锻炉"
+      ]
+    },
+    {
+      "id": "TECH.SHADOWFORGING_TWO",
+      "zh": "暗影锻造二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARPENTRY_TWO",
+      "zh": "木工二级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARPENTRY_THREE",
+      "zh": "木工三级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.VAULT_REFINE_ONE",
+      "zh": "远古宝库精炼一级解锁条件",
+      "aliases": []
+    },
+    {
+      "id": "TECH.CARNIVAL_GOLFPROPS_ONE",
+      "zh": "蟹年华高尔夫道具一级解锁条件",
+      "aliases": []
+    }
+  ],
+  "crafting_filters": [
+    {
+      "id": "CRAFTING_FILTERS.FAVORITES",
+      "zh": "收藏",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.CRAFTING_STATION",
+      "zh": "制作站",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.SPECIAL_EVENT",
+      "zh": "特殊活动",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.MODS",
+      "zh": "模组",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.CHARACTER",
+      "zh": "角色专属",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.TOOLS",
+      "zh": "工具",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.LIGHT",
+      "zh": "光源",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.PROTOTYPERS",
+      "zh": "科技与原型",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.REFINE",
+      "zh": "精炼",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.WEAPONS",
+      "zh": "武器",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.ARMOUR",
+      "zh": "护甲",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.CLOTHING",
+      "zh": "服装",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.RESTORATION",
+      "zh": "恢复与治疗",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.MAGIC",
+      "zh": "魔法",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.DECOR",
+      "zh": "装饰",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.STRUCTURES",
+      "zh": "建筑",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.CONTAINERS",
+      "zh": "容器",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.COOKING",
+      "zh": "烹饪",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.GARDENING",
+      "zh": "种植",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.FISHING",
+      "zh": "钓鱼",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.SEAFARING",
+      "zh": "航海",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.RIDING",
+      "zh": "骑乘",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.WINTER",
+      "zh": "冬季",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.SUMMER",
+      "zh": "夏季",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.RAIN",
+      "zh": "雨天",
+      "aliases": []
+    },
+    {
+      "id": "CRAFTING_FILTERS.EVERYTHING",
+      "zh": "全部分类",
+      "aliases": []
+    }
+  ],
+  "cooking_tags": [
+    {
+      "id": "meat",
+      "zh": "肉类值"
+    },
+    {
+      "id": "veggie",
+      "zh": "蔬菜值"
+    },
+    {
+      "id": "fruit",
+      "zh": "水果值"
+    },
+    {
+      "id": "sweetener",
+      "zh": "甜味剂值"
+    },
+    {
+      "id": "egg",
+      "zh": "蛋类值"
+    },
+    {
+      "id": "monster",
+      "zh": "怪物肉值"
+    },
+    {
+      "id": "dairy",
+      "zh": "乳制品值"
+    },
+    {
+      "id": "fish",
+      "zh": "鱼类值"
+    },
+    {
+      "id": "inedible",
+      "zh": "不可食用值"
+    }
+  ]
+}
