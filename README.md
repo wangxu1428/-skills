@@ -1,92 +1,71 @@
-# DST Mod Studio
+# DST Mod Studio (v2.0)
 
-> **Universal AI Agent Skill Suite & Zero-Dependency Toolchain for Don't Starve Together (DST) Modding**
+> **把《饥荒联机版》（Don't Starve Together）Mod 开发门槛彻底打穿！**
 >
-> 面向**任意 AI 工作台与大模型**（Antigravity / Claude Code / OpenAI Codex / Cursor / Windsurf / Cline / 通用 LLM 对话）的《饥荒联机版》全栈模组开发 Skill 套件与纯 Python 标准库硬核引擎。
-
-## ✨ 核心特性（100% 原创自研）
-
-- **全工作台一键接入**：原生自带 `AGENTS.md`（Codex / Antigravity / 通用 Agent）、`CLAUDE.md`（Claude Code）、`.cursor/rules/dst-mod-studio.mdc`（Cursor）、`plugin.json`（Antigravity 原生插件）、`SKILL-CATALOG.md`（任意聊天模型路由表）及 `install.ps1` / `install.sh` 一键安装器。
-- **零本机路径硬编码、零第三方强依赖**：全部 6 个核心脚本仅用 **Python 3 标准库**，自动探测 Windows Steam / WeGame / Linux / macOS / `DST_GAME_HOME`，换台电脑 clone 下来开箱即用。
-- **SQLite + FTS5 源码关系图谱（秒级构建、毫秒查询）**：只读直扫 `data/databundles/scripts.zip`，自动提取 50,000+ 符号、Prefab、Component ↔ Replica ↔ `*_classified` netvar、ModRPC、Push/Listen 双向事件图谱、StateGraph 与 Action，绝不修改游戏本体文件。
-- **深度联机同步与合规静态审计**：不只是 Lua 5.1 语法检查，还内置 `modinfo.lua` 冲突检测、组件/Replica 方法声明核对、`TheWorld.ismastersim` 端别防混用、`GLOBAL`/`__STRICT` 崩溃预警、任务/事件泄漏检查与合规红线守护。
-- **跨平台版本更新 Diff + 无头专服回归 + 资产/SCML 审计**：游戏大更新后一键生成 API 变更报告并交叉定位受影响的 Mod 行号；支持隔离临时集群跑无头专服回归、自动提取首条有效 Lua 报错堆栈；纯标准库校验 SCML / XML Atlas / PNG IHDR 透明通道。
-- **10 大高内聚领域 Skill（覆盖全部 48 个 DST 开发子域）**：按需加载、极低上下文开销，附带深度 `references/` 契约与可复用 Lua 模板 `assets/`。
+> 无论你是**完全不懂代码的普通玩家**、**只用网页版免费大模型（DeepSeek / 豆包 / Kimi / ChatGPT / Gemini）的新手**，还是使用 **Antigravity / Claude Code / OpenAI Codex / Cursor / 7B 本地小模型** 的开发者——都能 100% 零依赖、开箱即用地做出**不崩服、可联机、零白块**的原创饥荒 Mod。
 
 ---
 
-## 🚀 快速开始
+## 🎯 4 种傻瓜上手姿势（按门槛从低到高）
 
-### 1. 克隆并一键接入你的 AI 工作台
+### 姿势 1：完全怕黑框框？双击直接开网页点点点造 Mod！
+1. 安装 Python 3.10+，下载本仓库。
+2. **Windows 直接双击 [`start_studio.bat`](./start_studio.bat)**（macOS/Linux 运行 `./start_studio.sh`）。
+3. 浏览器自动打开本地暗色工坊页面（纯离线 `127.0.0.1`，零外部依赖）：
+   - **傻瓜造 Mod**：选 8 大模板 → 中文填数值和配方（直接写 `木头:4,金块:2` 自动转代码）→ 拖入任意 PNG 图片自动转 KTEX 图标 → 实时看代码 → 一键生成、自动装进本机饥荒并体检！
+   - **报错一键看病**：游戏崩了？点一下自动抓取本机最新日志，33 条中文诊断规则秒开修复处方！
+   - **Mod 体检与一键汉化**：选中本机任意 Mod，一键查错或导出/应用无损中文翻译！
 
-```powershell
-# Windows (PowerShell)
-git clone https://github.com/<your-username>/dst-mod-studio.git
-cd dst-mod-studio
+### 姿势 2：只想用网页版 DeepSeek / 豆包 / Kimi / ChatGPT？
+直接打开 **[`prompts/web-chat-starter.md`](./prompts/web-chat-starter.md)**（浓缩不到 1000 中文字），复制代码块粘贴进任何网页聊天大模型，它立刻化身**饥荒 Mod 傻瓜教练**，一问一答带你吐出完整无坑的 `modinfo.lua` + `modmain.lua`！配套保姆教程见 **[`BEGINNER_GUIDE.md`](./BEGINNER_GUIDE.md)**。
 
-# 按你的工作台任选其一（支持 antigravity | claude | codex | cursor | project）
-.\install.ps1 -Target antigravity -BuildGraph
-# .\install.ps1 -Target claude -BuildGraph
-# .\install.ps1 -Target codex -BuildGraph
-# .\install.ps1 -Target cursor
-```
-
+### 姿势 3：想在命令行一问一答造 Mod？
 ```bash
-# macOS / Linux
-git clone https://github.com/<your-username>/dst-mod-studio.git
-cd dst-mod-studio
-chmod +x install.sh
-./install.sh claude   # 或 antigravity | codex | cursor | project
+python scripts/dst_wizard.py
 ```
+像做选择题一样答 5 个中文问题，自动调用 `dst_scaffold.py` 生成并通过 `dst_lint.py` 严格体检！
 
-### 2. 核心引擎命令行速查
-
-```bash
-# 1) 自动定位本机 DST 安装目录与版本号
-python scripts/dst_locator.py --json
-
-# 2) 构建/复用本机 scripts.zip 的 SQLite + FTS5 源码图谱
-python scripts/dst_graph.py build --json
-python scripts/dst_graph.py component health --json
-python scripts/dst_graph.py event attacked --json
-python scripts/dst_graph.py search "AddModRPCHandler" --json
-
-# 3) 对目标 Mod 执行 Lua 5.1 语法 + 组件声明 + 联机同步风险静态审计
-python scripts/dst_lint.py /path/to/your_mod --json
-
-# 4) 资产 / SCML / XML Atlas / PNG 规范审计
-python scripts/dst_asset_audit.py /path/to/your_mod --json
-
-# 5) 隔离无头专用服务器加载回归（支持 --dry-run）
-python scripts/dst_test_runner.py /path/to/your_mod --dry-run --json
-
-# 6) 跨版本官方 API 快照与破坏性更新影响 Diff
-python scripts/dst_snapshot.py capture --out baseline.json
-python scripts/dst_snapshot.py diff old.json new.json --mod-dir /path/to/your_mod --json
-```
+### 姿势 4：接入任意 AI 编程工作台（Codex / Claude Code / Antigravity / Cursor / 7B 小模型）
+- **一键安装**：
+  ```powershell
+  # Windows (支持 antigravity | claude | codex | cursor | project)
+  .\install.ps1 -Target antigravity -BuildGraph
+  ```
+  ```bash
+  # macOS / Linux
+  ./install.sh claude
+  ```
+- **弱模型防呆体系**：[`AGENTS.md`](./AGENTS.md) + [`SKILL-CATALOG.md`](./SKILL-CATALOG.md) 首轮路由仅 ~824 tokens；内置 **[`WEAK_MODEL_GUARDRAILS.md`](./WEAK_MODEL_GUARDRAILS.md)**（3 步铁律 + 15 大高频幻觉 API 红黑对照表）与 **[`playbooks/`](./playbooks/)** 8 份填空式傻瓜剧本，再弱的模型也不会写错 `SetPristine()` / `ismastersim` / `AddRecipe2`。
 
 ---
 
-## 📚 10 大高内聚领域 Skill 索引
+## 🛠️ 11 大纯 Python 标准库硬核引擎（零第三方强依赖）
 
-详见 [SKILL-CATALOG.md](./SKILL-CATALOG.md)：
-
-| Skill | 覆盖核心领域 |
+| 引擎脚本 | 一句话能干嘛 |
 | :--- | :--- |
-| `skills/dst-source-graph` | 源码关系图谱检索、调用链反查、跨版本 API Diff |
-| `skills/dst-mod-architecture` | Mod 脚手架、Lua 5.1 / `GLOBAL` / `__STRICT`、PostInit 安全包装、工坊发布 |
-| `skills/dst-entity-systems` | Prefab 构造、`SetPristine()`、Component/Replica、生命周期清理、旧档迁移 |
-| `skills/dst-networking-shards` | `net_*` 网络变量、三类 ModRPC 安全校验、洞穴分片与世界迁移 |
-| `skills/dst-behavior-combat` | Action/ComponentAction、StateGraph 预测同步、Brain 行为树、武器弹道与 Boss |
-| `skills/dst-gameplay-survival` | 物品容器、科技配方、料理、建筑部署、Buff、随从坐骑、农业、天气与海洋 |
-| `skills/dst-character-design` | 原创角色全栈编排、32 槽技能树、合规自定义外观与本地化台词 |
-| `skills/dst-world-ui` | WorldGen 拓扑、Layout/Retrofit、自定义地皮小地图、UI Widget/HUD 与前端扩展 |
-| `skills/dst-assets-vfx` | 动画/Atlas 管线、人物 SCML 透明拆件与动作审计、贴图风格、FX/音频/Shader |
-| `skills/dst-qa-verification` | 静态检查与联机审计、无头专服回归、首错堆栈诊断、性能剖析与重构审查 |
+| `scripts/dst_studio_web.py` | 本地浏览器可视化造 Mod 工坊（4 大 Tab 全链路接通，`127.0.0.1` + Token/CSP 安全防护） |
+| `scripts/dst_wizard.py` | 零基础中文命令行选择题造 Mod 向导 |
+| `scripts/dst_scaffold.py` | 8 类高频模板确定性生成器（`tweak`/`weapon`/`armor`/`food`/`structure`/`buff`/`follower`/`character`），合法复用免费基础资产防白块，全过严格 lint |
+| `scripts/dst_tex_packer.py` | 纯标准库 **PNG → DST 合法 KTEX (`.tex`) + `.xml` Atlas** 一键图标打包器（告别官方编译工具） |
+| `scripts/dst_cn_dict.py` | 离线 341+ 物品 / 73 TECH / 26 分类中英词典，把 `木头:4,金块:2` 一键翻译成合法 Lua `Ingredient(...)` |
+| `scripts/dst_doctor.py` | 自动抓取本机 `client_log.txt` / 最新专服日志首错堆栈，**33 条中文规则**自动开药 |
+| `scripts/dst_mod_remix.py` | 合法分析本地 Mod 可调数值，一键导出并无损注入中文汉化层（自动 `.bak` 备份） |
+| `scripts/dst_graph.py` | 基于 **SQLite + FTS5** 的 `scripts.zip` 只读符号与关系图谱（50,000+ 符号、双向事件图谱，毫秒查询） |
+| `scripts/dst_lint.py` | Lua 5.1 语法 + 组件/Replica 方法声明 + 联机同步与合规反模式静态审计 |
+| `scripts/dst_asset_audit.py` | 纯标准库 SCML / XML Atlas / PNG IHDR 透明通道与尺寸审计 |
+| `scripts/dst_test_runner.py` & `dst_snapshot.py` | 隔离无头专服自动化加载回归 + 跨版本官方 API 快照破坏性 Diff |
 
 ---
 
-## 🧪 运行全套单元测试
+## 📚 知识库与两层实战血泪宝典
+
+- **[`BATTLE_TESTED_PITFALLS.md`](./BATTLE_TESTED_PITFALLS.md)**（入门通用防坑层）：多 Mod 共存与钩子解耦、KTEX/地皮/图标防黑防白块、传送视角复位、客户端 Mod 权限边界、工坊发布避坑。
+- **[`skills/dst-qa-verification/references/advanced-perf-and-assets-tuning.md`](./skills/dst-qa-verification/references/advanced-perf-and-assets-tuning.md)**（高阶进阶层）：重度多 Mod 公服 Lua 性能与 GC 调优、制作栏同帧去重、实体查询降频与高清材质包架构解耦。
+- **[`SKILL-CATALOG.md`](./SKILL-CATALOG.md)**：10 大高内聚领域 Skill（覆盖全部 48 个 DST 开发子域），按需加载不膨胀上下文。
+
+---
+
+## 🧪 运行全套自动化测试
 
 ```bash
 python -m unittest discover -s tests -v
