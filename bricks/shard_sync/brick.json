@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "shard_sync",
+  "domain": "networking",
+  "side": "server_or_all",
+  "title_zh": "分片状态同步",
+  "title_en": "Shard State Sync",
+  "summary_zh": "通过递增版本、纯数据载荷与幂等校验同步分片状态。",
+  "summary_en": "Synchronize shard state with monotonic versions, plain data payloads, and idempotent validation.",
+  "requires": ["mod_rpc"],
+  "conflicts": [],
+  "keywords": ["shard", "sync", "master", "caves"],
+  "vanilla_apis": ["AddPrefabPostInit", "AddShardModRPCHandler"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_shard_sync.lua", "target": "scripts/{{mod_id}}_shard_sync.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

@@ -1,11 +1,11 @@
 {
   "name": "dst-mod-studio",
   "displayName": "DST Mod Studio",
-  "version": "3.5.0",
-  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: v3.5 dedicated-server smoke probes, runtime crash auto-repair, multi-mod conflict radar, local Web Studio, scaffold and lint tools, packager, and vanilla source graph.",
+  "version": "4.0.0",
+  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: 10 templates, 20 composable capability bricks, unified 18-command dst.py CLI, dedicated-server smoke probes, pure-client Lua 5.1 harness, Stage 3 runtime crash auto-repair, multi-mod conflict radar, Steam Workshop publisher, optional x64 native toolchain, local Web Studio, and read-only vanilla source graph.",
   "suggestedPrompts": [
-    "双击 start_studio.bat 或用 dst_wizard.py 一问一答帮我做一个自定义武器 Mod",
-    "用 dst_doctor.py 诊断我最新的饥荒崩溃日志并直接给出中文修复方案",
-    "构建本机 DST 源码关系图谱，查一下 health 组件和 replica 的联机同步契约"
+    "双击 start_studio.bat 或用 dst.py plan / create / add 拼装积木，帮我做一个原创可联机 Mod",
+    "用 dst.py doctor 诊断我最新的饥荒崩溃日志，或用 dst.py radar 排查多 Mod 混装冲突",
+    "用 dst.py client-test / test --smoke / publish --dry-run 完成发版前全链路检查与工坊预检"
   ]
 }

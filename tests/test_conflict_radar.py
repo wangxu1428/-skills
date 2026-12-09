@@ -114,11 +114,29 @@ TheInput:AddKeyDownHandler(KEY_F, fn)
         a = self.mod("a", "A")
         output = io.StringIO()
         with contextlib.redirect_stdout(output):
-            rc = radar.main(["--mods", str(a), "--json"])
+            rc = radar.main(["--mods", str(a), "--timeout-ms", "5000", "--json"])
         self.assertEqual(0, rc)
         decoded = json.loads(output.getvalue())
         self.assertTrue(decoded["ok"])
         self.assertEqual("A", decoded["scanned_mods"][0]["name"])
+
+    def test_bilingual_ternary_name_and_nested_config_options(self) -> None:
+        path = self.root / "bilingual_mod"
+        path.mkdir()
+        (path / "modinfo.lua").write_text(
+            'local is_zh = (locale == "zh" or locale == "zhr")\n'
+            'name = is_zh and "极简双语模组" or "Minimal Bilingual Mod"\n'
+            'client_only_mod = true\n'
+            'all_clients_require_mod = false\n'
+            'configuration_options = {\n'
+            '    { name = "enabled", label = "Enabled", default = true },\n'
+            '}\n',
+            encoding="utf-8",
+        )
+        result = radar.scan_mods([path])
+        self.assertEqual("极简双语模组", result["scanned_mods"][0]["name"])
+        self.assertTrue(result["scanned_mods"][0]["client_only_mod"])
+        self.assertFalse(result["scanned_mods"][0]["all_clients_require_mod"])
 
 
 if __name__ == "__main__":

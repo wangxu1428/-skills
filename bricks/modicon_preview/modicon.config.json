@@ -1,0 +1,18 @@
+{
+  "schema_version": 1,
+  "canvas": {"width": 128, "height": 128, "format": "RGBA"},
+  "modinfo": {
+    "icon_atlas": "modicon.xml",
+    "icon": "modicon.tex"
+  },
+  "required_files": [
+    "modicon.xml",
+    "modicon.tex"
+  ],
+  "preview_checklist": [
+    "Icon is legible at workshop-list thumbnail size",
+    "Icon texture dimensions are 128 by 128 pixels",
+    "Atlas registers the texture under the configured filename",
+    "The icon uses original or properly licensed artwork"
+  ]
+}

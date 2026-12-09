@@ -1,0 +1,2 @@
+-- Publishing metadata belongs in modinfo.lua and workshop configuration,
+-- not in modmain.lua. See workshop.config.json and README.md.

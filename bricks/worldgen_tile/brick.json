@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "worldgen_tile",
+  "domain": "worldgen",
+  "side": "worldgen",
+  "title_zh": "自定义世界地皮",
+  "title_en": "Custom Worldgen Tile",
+  "summary_zh": "提供可重入的自定义地皮注册示例，并将注册限制在世界生成入口。",
+  "summary_en": "A reentrant custom tile registration example isolated to the worldgen entry point.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["worldgen", "tile", "terrain", "minimap"],
+  "vanilla_apis": ["RegisterTileRange", "AddTile", "AddLevelPreInitAny", "AddMinimapAtlas"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": "snippets/modworldgenmain.lua",
+  "assets": [],
+  "prefab_files": []
+}

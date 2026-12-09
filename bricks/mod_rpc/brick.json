@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "mod_rpc",
+  "domain": "networking",
+  "side": "server_or_all",
+  "title_zh": "安全 ModRPC",
+  "title_en": "Validated ModRPC",
+  "summary_zh": "注册客户端请求、服务端响应与分片消息，并校验不可信载荷。",
+  "summary_en": "Register client requests, server responses, and shard messages with validated untrusted payloads.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["rpc", "client", "server", "shard"],
+  "vanilla_apis": ["AddModRPCHandler", "AddClientModRPCHandler", "AddShardModRPCHandler", "GetModRPC", "GetClientModRPC", "GetShardModRPC"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_mod_rpc.lua", "target": "scripts/{{mod_id}}_rpc.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

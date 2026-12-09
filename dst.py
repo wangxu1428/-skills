@@ -10,19 +10,36 @@ import sys
 ROOT = Path(__file__).resolve().parent
 COMMANDS = {
     "create": ("scripts/dst_scaffold.py", "Create a mod from a spec or template"),
+    "bricks": ("scripts/dst_composer.py", "List composable DST capability bricks"),
+    "add": ("scripts/dst_composer.py", "Add composable capability bricks into a mod"),
+    "plan": ("scripts/dst_composer.py", "Recommend bricks and template from a plain-language idea"),
+    "scan-needs": ("scripts/dst_composer.py", "Count vanilla API usage across mods to spot missing bricks"),
+    "graph": ("scripts/dst_graph.py", "Query vanilla DST source code in scripts.zip"),
+    "assets": ("scripts/dst_asset_audit.py", "Audit mod textures, XML atlases, and SCML files"),
+    "tex": ("scripts/dst_tex_packer.py", "Convert PNG images into DST TEX and XML atlases"),
+    "native": ("scripts/dst_native.py", "Read-only PE64 inspect, build, and verify native x64 DLLs"),
     "lint": ("scripts/dst_lint.py", "Check mod Lua and multiplayer rules"),
+    "client-test": ("scripts/dst_client_harness.py", "Run Lua 5.1 bare-sandbox & HUD behavior tests for client mods"),
     "doctor": ("scripts/dst_doctor.py", "Diagnose DST crash logs"),
     "radar": ("scripts/dst_conflict_radar.py", "Find conflicts across installed mods"),
     "test": ("scripts/dst_test_runner.py", "Run isolated server checks and smoke probes"),
     "pack": ("scripts/dst_packager.py", "Package a mod as a shareable ZIP"),
+    "publish": ("scripts/dst_workshop_publish.py", "Pre-flight check, stage, and publish to Steam Workshop"),
     "studio": ("scripts/dst_studio_web.py", "Open the local visual Mod Studio"),
     "bench": ("tests/bench_guardrails.py", "Compare generation guardrails offline or by profile"),
 }
 
+COMMAND_PREFIXES = {
+    "bricks": ["list"],
+    "add": ["add"],
+    "plan": ["plan"],
+    "scan-needs": ["scan-needs"],
+}
+
 
 def _help() -> str:
-    lines = ["DST Mod Studio — one command for mod creation, checks, and tools", "", "Usage: python dst.py <command> [options]", "", "Commands:"]
-    lines.extend(f"  {name:<8} {description}" for name, (_, description) in COMMANDS.items())
+    lines = ["DST Mod Studio — one command for mod creation, bricks, checks, and publishing", "", "Usage: python dst.py <command> [options]", "", "Commands:"]
+    lines.extend(f"  {name:<12} {description}" for name, (_, description) in COMMANDS.items())
     lines.extend(["", "Use 'python dst.py <command> --help' for that tool's options."])
     return "\n".join(lines)
 
@@ -75,7 +92,8 @@ def main(argv: list[str] | None = None) -> int:
             return 2
 
     script = ROOT / COMMANDS[command][0]
-    result = subprocess.run([sys.executable, str(script), *forwarded], cwd=Path.cwd())
+    prefix = COMMAND_PREFIXES.get(command, [])
+    result = subprocess.run([sys.executable, str(script), *prefix, *forwarded], cwd=Path.cwd())
     if result.returncode or not smoke_after_create:
         return result.returncode
 

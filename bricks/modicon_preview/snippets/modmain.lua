@@ -1,0 +1,4 @@
+-- Icon assets are registered in brick.json and merged into modmain.lua as:
+-- Asset("ATLAS", "modicon.xml")
+-- Asset("IMAGE", "modicon.tex")
+-- Set icon_atlas and icon in modinfo.lua to these filenames.

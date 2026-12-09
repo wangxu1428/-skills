@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "native_safe_deploy",
+  "domain": "native",
+  "side": "client_only",
+  "title_zh": "原生混合模组安全备份部署与还原脚本",
+  "title_en": "Safe Backup Deploy & Restore Script for Native Hybrid Mods",
+  "summary_zh": "不覆盖现有 bin64/dinput8.dll，部署前自动带时间戳备份，支持 -DryRun 预演与 -Restore 一键无损还原。",
+  "summary_en": "Non-destructive PowerShell deployer with timestamped bin64 DLL backup, -DryRun preview, and -Restore rollback.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["deploy", "backup", "restore", "bin64", "safe", "部署", "备份", "还原"],
+  "vanilla_apis": [],
+  "modinfo_flags": {
+    "client_only_mod": true,
+    "all_clients_require_mod": false
+  },
+  "modinfo_options": [],
+  "files": [
+    {
+      "src": "files/scripts/deploy_safe.ps1",
+      "dest": "scripts/deploy_safe.ps1"
+    }
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

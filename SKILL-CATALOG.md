@@ -14,10 +14,14 @@
 | Create timed buff / skill | `playbooks/06-buff-skill.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template buff --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
 | Create original playable character | `playbooks/07-original-character.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template character --out <MOD_DIR> --json` | `skills/dst-character-design` |
 | Diagnose & fix crash / log error | `playbooks/08-fix-crash-with-doctor.md` | `python scripts/dst_doctor.py --mod-dir <MOD_DIR> --json` | `skills/dst-qa-verification` |
+| Compose modular capability bricks (20 bricks) | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py plan "<idea>" --json` -> `python dst.py add <MOD_DIR> <brick_id>... --json` | `skills/dst-mod-architecture` |
+| Build pure-client HUD / hotkey / camera mod | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py create --template client_hud --mod-id <id> --out <MOD_DIR>` -> `python dst.py client-test <MOD_DIR> --json` | `skills/dst-world-ui` |
+| Pack icons, verify assets & Workshop dry-run | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py tex pack <in.png> <out.tex>` -> `python dst.py publish <MOD_DIR> --dry-run --json` | `skills/dst-assets-vfx` |
+| Multi-mod conflict scan / native x64 hybrid | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py radar --json` / `python dst.py native doctor --json` | `skills/dst-qa-verification` |
 | Zero-code interactive mod wizard | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_wizard.py` | `skills/dst-mod-architecture` |
 | Check DST install / `scripts.zip` | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_locator.py --json` | `skills/dst-source-graph` |
-| Verify vanilla API / prefab / component | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_graph.py search "<symbol>" --json` | `skills/dst-source-graph` |
-| Static lint / asset / server verification | `WEAK_MODEL_GUARDRAILS.md` | `python scripts/dst_lint.py <MOD_DIR> --strict --json` | `skills/dst-qa-verification` |
+| Verify vanilla API / prefab / component | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py graph search "<symbol>" --json` | `skills/dst-source-graph` |
+| Static lint / asset / server verification | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py lint <MOD_DIR> --strict --json` | `skills/dst-qa-verification` |
 | Cross-version game update API diff | `skills/dst-source-graph/SKILL.md` | `python scripts/dst_snapshot.py diff <old.json> <new.json> --mod-dir <MOD_DIR> --json` | `skills/dst-source-graph` |
 
 ## 2. Full Domain Skill Index (Load Only 1–2 On Demand)

@@ -459,7 +459,7 @@ def _run_scaffold_subprocess(
         if game_home:
             cmd.extend(["--game-home", game_home])
 
-        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", check=False)
+        proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         try:
             payload = json.loads(proc.stdout) if proc.stdout.strip() else {"ok": False, "error": proc.stderr.strip()}
         except json.JSONDecodeError:

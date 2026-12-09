@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "save_migration",
+  "domain": "ops",
+  "side": "server_or_all",
+  "title_zh": "版本化存档迁移",
+  "title_en": "Versioned Save Migration",
+  "summary_zh": "为模组自有存档数据提供带 schema_version 的 OnSave、OnLoad 和 LoadPostPass 包装器。",
+  "summary_en": "Adds schema_version-aware OnSave, OnLoad, and LoadPostPass wrappers for mod-owned save data.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["save", "migration", "persistence", "schema_version"],
+  "vanilla_apis": ["OnSave", "OnLoad", "LoadPostPass"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"src": "files/scripts/brick_save_migration.lua", "dest": "scripts/{{mod_id}}_persistence.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

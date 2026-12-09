@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "draggable_persist",
+  "domain": "client_ui",
+  "side": "client_only",
+  "title_zh": "可拖动持久化组件",
+  "title_en": "Draggable Persistent Widget",
+  "summary_zh": "支持 HUD 缩放、边界限制与安全位置存取的拖动助手。",
+  "summary_en": "A drag helper with HUD-scale-aware motion, bounded positions, and safe persistence.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["drag", "position", "persistence"],
+  "vanilla_apis": ["SetPersistentString", "GetPersistentString", "GetHUDScale"],
+  "modinfo_flags": {"client_only_mod": true, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"source": "files/scripts/brick_draggable_persist.lua", "dest": "scripts/{{mod_id}}_draggable_persist.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

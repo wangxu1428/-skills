@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "bilingual_config",
+  "domain": "ops",
+  "side": "any",
+  "title_zh": "双语配置与文本绑定",
+  "title_en": "Bilingual Config and Strings",
+  "summary_zh": "通过安全语言回退和叶节点 STRINGS 绑定提供中英文本支持。",
+  "summary_en": "Provides English and Chinese text lookup with safe locale fallback and leaf-key STRINGS binding.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["configuration", "localization", "bilingual", "strings"],
+  "vanilla_apis": ["GetModConfigData"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"src": "files/scripts/brick_bilingual_strings.lua", "dest": "scripts/{{mod_id}}_i18n.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

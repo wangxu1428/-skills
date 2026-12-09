@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "replica_netvar",
+  "domain": "networking",
+  "side": "server_or_all",
+  "title_zh": "Replica 网络计量值",
+  "title_en": "Replica Netvar Meter",
+  "summary_zh": "使用 ushort 网络变量复制服务端权威计量值，并由 Replica 提供只读访问。",
+  "summary_en": "Replicate a server authoritative meter with a ushort netvar and expose read-only access through a replica.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["replica", "netvar", "meter"],
+  "vanilla_apis": ["AddReplicableComponent", "net_ushortint"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/components/{{mod_id}}_meter.lua", "target": "scripts/components/{{mod_id}}_meter.lua"},
+    {"source": "files/scripts/components/{{mod_id}}_meter_replica.lua", "target": "scripts/components/{{mod_id}}_meter_replica.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

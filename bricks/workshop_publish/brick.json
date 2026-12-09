@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "workshop_publish",
+  "domain": "ops",
+  "side": "any",
+  "title_zh": "创意工坊发布准备",
+  "title_en": "Workshop Publishing Preparation",
+  "summary_zh": "提供 publishedfileid 占位文件、发布元数据和上传前检查清单。",
+  "summary_en": "Provides a publishedfileid placeholder, release metadata, and a pre-publish checklist.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["workshop", "publish", "release", "checklist"],
+  "vanilla_apis": [],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"src": "publishedfileid.txt", "dest": "publishedfileid.txt"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

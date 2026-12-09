@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "appid": "322330",
+  "title": "<mod title>",
+  "description": "<feature summary and compatibility notes>",
+  "visibility": "hidden",
+  "changenote": "",
+  "publishedfileid_file": "publishedfileid.txt",
+  "pre_publish_checklist": [
+    "Run strict DST lint and asset audit",
+    "Review the staged runtime files for secrets and development-only content",
+    "Confirm preview image is valid and smaller than 1 MiB",
+    "Check the Workshop title, description, tags, and visibility",
+    "Use dry-run first and verify the generated workshop.vdf",
+    "For live upload, use --confirm-publish and --steam-user; complete Steam Guard when prompted"
+  ]
+}

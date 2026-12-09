@@ -51,8 +51,46 @@ def _modinfo(mod: Path) -> tuple[str, dict[str, Any]]:
     path = mod / "modinfo.lua"
     text = path.read_text(encoding="utf-8", errors="replace") if path.is_file() else ""
     clean = dst_lint.strip_comments_preserve_lines(text)
+    raw_lines = text.splitlines()
+    clean_lines = clean.splitlines()
+
+    def _unescape(raw: str) -> str:
+        return re.sub(r"\\(.)", lambda m: {"n": "\n", "r": "\r", "t": "\t"}.get(m.group(1), m.group(1)), raw)
+
+    def _extract_name(default: str) -> str:
+        top_level: str | None = None
+        fallback: str | None = None
+        for clean_line, raw_line in zip(clean_lines, raw_lines):
+            if not re.match(r"^\s*name\s*=", clean_line):
+                continue
+            is_top = bool(re.match(r"^name\s*=", clean_line))
+            rhs = raw_line.split("=", 1)[1].strip() if "=" in raw_line else ""
+            lit = re.match(r"^(['\"])((?:\\.|(?!\1).)*)\1", rhs)
+            parsed: str | None = None
+            if lit:
+                parsed = _unescape(lit.group(2))
+            else:
+                tern = re.search(
+                    r"\band\s+(['\"])((?:\\.|(?!\1).)*)\1\s+or\s+(['\"])((?:\\.|(?!\3).)*)\3",
+                    rhs,
+                )
+                if tern:
+                    parsed = _unescape(tern.group(2))
+            if parsed is not None:
+                if is_top:
+                    top_level = parsed
+                else:
+                    fallback = parsed
+        if top_level is not None:
+            return top_level
+        if fallback is not None:
+            return fallback
+        return default
+
     def value(key: str, default: Any) -> Any:
-        matches = list(re.finditer(r"\b" + re.escape(key) + r"\s*=\s*(true|false|['\"]([^'\"]*)['\"])", clean))
+        matches = list(re.finditer(r"(?m)^" + re.escape(key) + r"\s*=\s*(true|false|['\"]([^'\"]*)['\"])", clean))
+        if not matches:
+            matches = list(re.finditer(r"\b" + re.escape(key) + r"\s*=\s*(true|false|['\"]([^'\"]*)['\"])", clean))
         if not matches:
             return default
         m = matches[-1]
@@ -61,7 +99,8 @@ def _modinfo(mod: Path) -> tuple[str, dict[str, Any]]:
             return val == "true"
         raw_matches = list(re.finditer(r"\b" + re.escape(key) + r"\s*=\s*['\"]([^'\"]*)['\"]", text))
         return raw_matches[-1].group(1) if raw_matches else default
-    return str(value("name", mod.name)), {
+
+    return _extract_name(mod.name), {
         "client_only_mod": value("client_only_mod", False),
         "all_clients_require_mod": value("all_clients_require_mod", True),
         "server_only_mod": value("server_only_mod", False),
@@ -293,10 +332,17 @@ def _discover(args: argparse.Namespace) -> list[Path]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mods", nargs="+"); parser.add_argument("--mods-root"); parser.add_argument("--game-home")
     parser.add_argument("--json", action="store_true"); parser.add_argument("--severity", choices=("all", "high", "medium", "low"), default="all")
-    args = parser.parse_args(argv); result = scan_mods(_discover(args))
+    parser.add_argument("--timeout-ms", type=int, default=None, help="Optional soft scan time budget in milliseconds")
+    args = parser.parse_args(argv); result = scan_mods(_discover(args), timeout_ms=args.timeout_ms)
     if args.severity != "all":
         result["conflicts"] = [c for c in result["conflicts"] if c["severity"] == args.severity]
         counts = Counter(c["severity"] for c in result["conflicts"])

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "boss_brain_sg",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "Boss 行为树与状态图",
+  "title_en": "Boss Brain and Stategraph",
+  "summary_zh": "为原创 Boss 提供限频行为树与独立状态图的服务器端骨架。",
+  "summary_en": "A server side boss skeleton with throttled combat behavior and a dedicated stategraph.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["boss", "brain", "stategraph", "combat"],
+  "vanilla_apis": ["AddBrainPostInit", "AddStategraphPostInit"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brains/brick_boss_brain.lua", "target": "scripts/brains/{{mod_id}}_boss_brain.lua"},
+    {"source": "files/scripts/stategraphs/SGbrick_boss.lua", "target": "scripts/stategraphs/SG{{mod_id}}_boss.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

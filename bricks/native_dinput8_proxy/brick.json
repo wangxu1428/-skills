@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "id": "native_dinput8_proxy",
+  "domain": "native",
+  "side": "client_only",
+  "title_zh": "Windows x64 dinput8.dll 原生代理基座",
+  "title_en": "Windows x64 dinput8.dll Native Proxy Base",
+  "summary_zh": "零外部依赖的 C++20 dinput8.dll 代理层，安全转发 DirectInput8Create 至系统 System32 并带防加载锁保护。",
+  "summary_en": "Zero-external-dependency C++20 dinput8.dll proxy forwarding DirectInput8Create to System32 without DllMain loader-lock deadlocks.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["native", "dll", "dinput8", "proxy", "240fps", "c++", "原生", "代理"],
+  "vanilla_apis": [],
+  "modinfo_flags": {
+    "client_only_mod": true,
+    "all_clients_require_mod": false
+  },
+  "modinfo_options": [],
+  "files": [
+    {
+      "src": "files/native/dinput8.def",
+      "dest": "native/dinput8.def"
+    },
+    {
+      "src": "files/native/src/dinput8_proxy.cpp",
+      "dest": "native/src/dinput8_proxy.cpp"
+    },
+    {
+      "src": "files/native/build.json",
+      "dest": "native/build.json"
+    }
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

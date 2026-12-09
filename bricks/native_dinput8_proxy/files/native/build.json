@@ -1,0 +1,21 @@
+{
+  "sources": [
+    "src/dinput8_proxy.cpp"
+  ],
+  "def_file": "dinput8.def",
+  "include_dirs": [
+    "src"
+  ],
+  "libs": [
+    "user32",
+    "gdi32",
+    "winmm"
+  ],
+  "defines": [
+    "DST_MOD_ID=\"{{mod_id}}\""
+  ],
+  "output": "../dist/dinput8.dll",
+  "expected_exports": [
+    "DirectInput8Create"
+  ]
+}

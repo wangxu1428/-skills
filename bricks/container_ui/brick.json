@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "container_ui",
+  "domain": "client_ui",
+  "side": "server_or_all",
+  "title_zh": "安全容器布局",
+  "title_en": "Safe Container Layout",
+  "summary_zh": "注册带网格槽位与物品过滤器的自定义容器参数。",
+  "summary_en": "Registers custom container parameters with a slot grid and item filter.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["container", "slots", "inventory"],
+  "vanilla_apis": ["containers.params", "MAXITEMSLOTS"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [{"source": "files/scripts/brick_container_ui.lua", "dest": "scripts/{{mod_id}}_container_ui.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

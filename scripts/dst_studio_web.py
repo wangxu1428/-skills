@@ -406,6 +406,8 @@ def _build_templates_payload(state: StudioState) -> dict[str, Any]:
         "researchlab": "科学机器外观 (researchlab)",
         "pigman": "猪人伙伴外观 (pigman)",
         "wilson": "威尔逊人物骨架（缺肖像贴图，仅草稿）",
+        "vanilla_client_hud": "纯客户端原版 HUD 容器（无需新贴图）",
+        "vanilla_native_hybrid": "原生混合代理（无需新贴图）",
     }
 
     template_meta: dict[str, dict[str, Any]] = {
@@ -513,6 +515,35 @@ def _build_templates_payload(state: StudioState) -> dict[str, Any]:
             },
             "default_recipe": None,
         },
+        "client_hud": {
+            "recipe_mode": "none",
+            "supports_icon": False,
+            "install_ready": True,
+            "badge": "纯客户端",
+            "default_options": {
+                "anchor": "topright",
+                "offset_x": -320,
+                "offset_y": -150,
+                "width": 240,
+                "height": 240,
+                "toggle_key": "KEY_M",
+                "update_interval": 0.2,
+            },
+            "default_recipe": None,
+        },
+        "native_hybrid": {
+            "recipe_mode": "none",
+            "supports_icon": False,
+            "install_ready": False,
+            "badge": "原生混合",
+            "default_options": {
+                "proxy_dll": "dinput8",
+                "config_filename": "mymod_native_hybrid_config.ini",
+                "telemetry_filename": "mymod_native_hybrid_status.txt",
+                "target_fps": 240,
+            },
+            "default_recipe": None,
+        },
     }
 
     templates = []
@@ -566,7 +597,7 @@ def _handle_parse_recipe(state: StudioState, body: dict[str, Any]) -> dict[str, 
     if template is not None:
         if not isinstance(template, str) or template not in dst_scaffold.VALID_TEMPLATES:
             raise ApiError(422, "validation_error", f"不支持的模板类型：{template!r}")
-        if template in ("tweak", "character"):
+        if template in ("tweak", "character", "client_hud", "native_hybrid"):
             raise ApiError(422, "validation_error", f"模板 {template} 不支持制作配方")
 
     raw_tech = body.get("tech", "SCIENCE_ONE")
@@ -3436,14 +3467,34 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.end_headers()
             if self.command != "HEAD":
                 self.wfile.write(body)
-        except (BrokenPipeError, ConnectionResetError):
+                self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
             pass
+
+    def _drain_unread_body(self, limit: int = 65536) -> None:
+        """Drain small unread request bodies before early error close to avoid Windows TCP RST."""
+        if getattr(self, "_body_consumed", False):
+            return
+        self._body_consumed = True
+        raw_len = self.headers.get("Content-Length")
+        if raw_len is None:
+            return
+        try:
+            length = int(raw_len.strip())
+        except ValueError:
+            return
+        if 0 < length <= limit:
+            try:
+                self.rfile.read(length)
+            except OSError:
+                pass
 
     def _write_json(self, status: int, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self._write_response(status, "application/json; charset=utf-8", raw)
 
     def _write_error(self, err: ApiError) -> None:
+        self._drain_unread_body()
         error_obj: dict[str, Any] = {"code": err.code, "message": err.message}
         if err.details is not None:
             error_obj["details"] = err.details
@@ -3484,11 +3535,13 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         if length > max_bytes:
             raise ApiError(413, "payload_too_large", f"请求体超过允许上限（{max_bytes} 字节）")
         raw = self.rfile.read(length)
+        self._body_consumed = True
         if len(raw) != length:
             raise ApiError(400, "incomplete_body", "请求体读取不完整")
         return _parse_json_bytes(raw)
 
     def _dispatch(self, method: str) -> None:
+        self._body_consumed = False
         state: StudioState = self.server.studio_state  # type: ignore[attr-defined]
         path = urlsplit(self.path).path
 

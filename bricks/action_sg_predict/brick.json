@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "action_sg_predict",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "预测动作与状态图",
+  "title_en": "Predicted Action Stategraph",
+  "summary_zh": "为模组动作提供客户端预测与服务器权威状态的成对注册示例。",
+  "summary_en": "Paired client prediction and server authoritative states for a mod action.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["action", "stategraph", "prediction", "multiplayer"],
+  "vanilla_apis": ["AddAction", "AddComponentAction", "AddStategraphActionHandler"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/actions/brick_pulse.lua", "target": "scripts/actions/{{mod_id}}_pulse.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

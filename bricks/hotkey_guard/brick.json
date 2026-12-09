@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "hotkey_guard",
+  "domain": "client_ui",
+  "side": "client_only",
+  "title_zh": "安全快捷键助手",
+  "title_en": "Safe Hotkey Guard",
+  "summary_zh": "尊重聊天框、控制台与 HUD 输入焦点的可清理快捷键注册器。",
+  "summary_en": "A removable key handler that respects chat, console, and HUD input focus.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["hotkey", "input", "client"],
+  "vanilla_apis": ["TheInput:AddKeyDownHandler", "HasInputFocus"],
+  "modinfo_flags": {"client_only_mod": true, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"source": "files/scripts/brick_hotkey_guard.lua", "dest": "scripts/{{mod_id}}_hotkey_guard.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

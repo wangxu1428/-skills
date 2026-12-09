@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "id": "native_egl_pacer",
+  "domain": "native",
+  "side": "client_only",
+  "title_zh": "ANGLE libEGL 高刷解帧与 QPC 精密稳帧器",
+  "title_en": "ANGLE libEGL High-FPS Unlocker & QPC Frame Pacer",
+  "summary_zh": "按真实地址匹配 libEGL.dll 序号导入 IAT 挂钩 eglSwapInterval/eglSwapBuffers，含显示器刷新率自动探测、QPC 混合休眠自旋稳帧与只读特征校验解限，零 Shader 侵入。",
+  "summary_en": "Address-matched libEGL.dll IAT hook for ordinal/named imports with monitor Hz auto-detection, QPC hybrid sleep+spin pacing, verified dynamic 1/60f unlock, and atomic telemetry.",
+  "requires": [
+    "native_dinput8_proxy"
+  ],
+  "conflicts": [],
+  "keywords": ["240fps", "fps", "144hz", "egl", "vsync", "pacer", "高刷", "解帧", "稳帧", "纯净版"],
+  "vanilla_apis": [],
+  "modinfo_flags": {
+    "client_only_mod": true,
+    "all_clients_require_mod": false
+  },
+  "modinfo_options": [],
+  "files": [
+    {
+      "src": "files/native/src/egl_frame_pacer.h",
+      "dest": "native/src/egl_frame_pacer.h"
+    },
+    {
+      "src": "files/native/src/egl_frame_pacer.cpp",
+      "dest": "native/src/egl_frame_pacer.cpp"
+    },
+    {
+      "src": "files/native/build.json",
+      "dest": "native/build.json"
+    }
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

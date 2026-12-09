@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "modicon_preview",
+  "domain": "ops",
+  "side": "any",
+  "title_zh": "模组图标与预览资源",
+  "title_en": "Mod Icon and Preview Assets",
+  "summary_zh": "注册 modicon 图集与纹理，并记录用 dst.py tex pack 构建资源的步骤。",
+  "summary_en": "Registers the mod icon atlas and texture and documents the dst.py tex pack workflow.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["icon", "modicon", "preview", "assets", "texture"],
+  "vanilla_apis": ["Asset"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"src": "files/modicon.xml", "dest": "modicon.xml"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [
+    {"type": "ATLAS", "path": "modicon.xml"},
+    {"type": "IMAGE", "path": "modicon.tex"}
+  ],
+  "prefab_files": []
+}

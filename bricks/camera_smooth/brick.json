@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "camera_smooth",
+  "domain": "client_ui",
+  "side": "client_only",
+  "title_zh": "平滑镜头",
+  "title_en": "Smooth Camera",
+  "summary_zh": "提供帧率无关的指数阻尼与 30Hz 目标速度插值。",
+  "summary_en": "Frame independent exponential damping and 30Hz target velocity interpolation.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["camera", "smooth", "client"],
+  "vanilla_apis": ["AddClassPostConstruct", "FollowCamera"],
+  "modinfo_flags": {"client_only_mod": true, "all_clients_require_mod": false},
+  "modinfo_options": [
+    {"name": "smooth_camera", "label_zh": "启用平滑镜头", "label_en": "Enable smooth camera", "options": [{"description": "关闭", "data": false}, {"description": "开启", "data": true}], "default": true},
+    {"name": "damping_strength", "label_zh": "阻尼强度", "label_en": "Damping strength", "options": [{"description": "温和", "data": "gentle"}, {"description": "平衡", "data": "balanced"}, {"description": "灵敏", "data": "snappy"}], "default": "balanced"}
+  ],
+  "files": [{"source": "files/scripts/brick_camera_smooth.lua", "dest": "scripts/{{mod_id}}_camera_smooth.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

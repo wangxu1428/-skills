@@ -271,7 +271,10 @@ class TestDstStudioWeb(unittest.TestCase):
         self.assertEqual(st, 200)
         tpls = json.loads(raw)
         ids = {t["id"] for t in tpls["templates"]}
-        self.assertEqual(ids, {"tweak", "weapon", "armor", "food", "structure", "buff", "follower", "character"})
+        self.assertEqual(
+            ids,
+            {"tweak", "weapon", "armor", "food", "structure", "buff", "follower", "character", "client_hud", "native_hybrid"},
+        )
 
         st, _, raw = self._request("GET", "/api/prompt")
         self.assertEqual(st, 200)

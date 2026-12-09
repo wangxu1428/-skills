@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "skilltree",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "角色技能树扩展",
+  "title_en": "Character Skilltree Extension",
+  "summary_zh": "演示原创技能节点、有限 RPC 槽位及角色技能树界面资源注册。",
+  "summary_en": "Registers original skill nodes, bounded RPC slots, and character skilltree UI atlases.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["character", "skilltree", "skills", "multiplayer"],
+  "vanilla_apis": ["CreateSkillTreeFor"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/prefabs/brick_skilltree_defs.lua", "target": "scripts/prefabs/{{mod_id}}_skilltree_defs.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

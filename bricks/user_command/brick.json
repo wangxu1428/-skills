@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "user_command",
+  "domain": "networking",
+  "side": "server_or_all",
+  "title_zh": "服务器用户命令",
+  "title_en": "Server User Command",
+  "summary_zh": "使用 AddUserCommand 注册命令，并由服务端处理回调复核调用者。",
+  "summary_en": "Register a command with AddUserCommand and validate its caller in the server callback.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["command", "slash", "server", "permission"],
+  "vanilla_apis": ["AddUserCommand"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_user_command.lua", "target": "scripts/{{mod_id}}_commands.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

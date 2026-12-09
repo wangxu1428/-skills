@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "hud_widget",
+  "domain": "client_ui",
+  "side": "client_only",
+  "title_zh": "HUD 信息组件",
+  "title_en": "HUD Widget",
+  "summary_zh": "带裁切区域与轻量状态更新的 HUD 小组件。",
+  "summary_en": "A compact HUD widget with clipped content and lifecycle-safe updates.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["hud", "widget", "client"],
+  "vanilla_apis": ["AddClassPostConstruct", "SetScissor", "controls"],
+  "modinfo_flags": {"client_only_mod": true, "all_clients_require_mod": false},
+  "modinfo_options": [],
+  "files": [{"source": "files/scripts/widgets/brick_hud_widget.lua", "dest": "scripts/widgets/{{mod_id}}_hud_widget.lua"}],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}
