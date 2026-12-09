@@ -53,7 +53,7 @@ READY_PATTERNS: tuple[re.Pattern[str], ...] = (
 _LOG_PREFIX_RE = re.compile(r"^\[(?:\d{2}:\d{2}:\d{2}|[^\]]+)\]:\s*")
 _LUA_STRING_ERR_RE = re.compile(r'\[string\s+"[^"]+"\]:\d+:\s*.+')
 _MODINDEX_ERR_RE = re.compile(
-    r"(?:LUA ERROR|ERROR:\s*\[string|ModIndex:\s*Error|Could not load mod|Error loading mod)",
+    r"(?:LUA ERROR|ERROR:\s*\[string|ModIndex:\s*Error|Could not load mod(?:\s|$)|Error loading mod)",
     re.IGNORECASE,
 )
 

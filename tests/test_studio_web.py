@@ -88,6 +88,7 @@ class TestDstStudioWeb(unittest.TestCase):
             game_home=str(self.game_home),
             output_root=self.base / "studio_output",
             backup_root=self.base / "studio_backups",
+            llm_config_dir=self.base / "llm_config",
             quiet=True,
         )
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -130,6 +131,74 @@ class TestDstStudioWeb(unittest.TestCase):
                 return resp.status, {k.lower(): v for k, v in resp.headers.items()}, resp.read()
         except urllib.error.HTTPError as err:
             return err.code, {k.lower(): v for k, v in err.headers.items()}, err.read()
+
+    def test_v3_llm_slot_test_and_package_pipeline(self) -> None:
+        st, _, raw = self._request("GET", "/api/llm/presets")
+        self.assertEqual(st, 200)
+        self.assertTrue(any(p["id"] == "deepseek" for p in json.loads(raw)["presets"]))
+
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from unittest.mock import patch
+
+        class MockHandler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                payload = json.dumps({"data": []}).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+            def do_POST(self):
+                request = json.loads(self.rfile.read(int(self.headers.get("Content-Length", "0"))))
+                prompt = request["messages"][-1]["content"]
+                slots_json = prompt.rsplit("Slots: ", 1)[1]
+                slots = json.loads(slots_json)
+                patches = [{"slot_id": item["slot_id"], "code": item["code"]} for item in slots]
+                content = json.dumps({"patches": patches})
+                payload = json.dumps({"choices": [{"message": {"content": content}}]}).encode()
+                self.send_response(200); self.send_header("Content-Type", "application/json"); self.send_header("Content-Length", str(len(payload))); self.end_headers(); self.wfile.write(payload)
+            def log_message(self, *_args): pass
+
+        mock = ThreadingHTTPServer(("127.0.0.1", 0), MockHandler)
+        mock_thread = threading.Thread(target=mock.serve_forever, daemon=True); mock_thread.start()
+        self.addCleanup(lambda: (mock.shutdown(), mock.server_close(), mock_thread.join(timeout=3)))
+        secret = "test-secret-key-never-echo"
+        profile = {"id": "local-mock", "name": "Mock", "provider": "custom", "mode": "openai", "base_url": f"http://127.0.0.1:{mock.server_port}/v1", "model": "mock", "api_key": secret}
+        st, _, raw = self._request("POST", "/api/llm/profiles", body=profile)
+        self.assertEqual(st, 200, raw.decode())
+        self.assertNotIn(secret.encode(), raw)
+        self.assertNotEqual(json.loads(raw)["profile"]["api_key_masked"], secret)
+        self.assertTrue(json.loads(raw)["profile"]["has_api_key"])
+        self.assertNotIn("api_key", json.loads(raw)["profile"])
+        st, _, raw = self._request("GET", "/api/llm/profiles")
+        self.assertEqual(st, 200); self.assertNotIn(secret.encode(), raw)
+        self.assertEqual(json.loads(raw)["profiles"][0]["has_api_key"], True)
+        st, _, raw = self._request("POST", "/api/llm/ping", body={"profile_id": "local-mock"})
+        self.assertEqual(st, 200, raw.decode()); self.assertTrue(json.loads(raw)["ping"]["ok"])
+
+        spec = {"schema_version": 1, "template": "weapon", "mod_id": "pipeline_blade", "name": {"zh": "测试刃", "en": "Pipeline Blade"}, "author": "Tester", "version": "1.0.0", "asset_profile": "spear", "options": {"kind": "melee", "damage": 45, "durability": 200, "range": 1.5}, "recipe": {"tech": "SCIENCE_ONE", "ingredients": [{"item": "log", "count": 4}]}}
+        st, _, raw = self._request("POST", "/api/slot-agent", body={"spec": spec, "instruction": "提升伤害", "profile_id": "local-mock"})
+        self.assertEqual(st, 200, raw.decode()); slot = json.loads(raw)
+        self.assertTrue(slot["agent"]["ok"]); self.assertTrue(slot["rounds_log"]); self.assertIn("modmain.lua", slot["files"])
+        target = Path(slot["out_dir"])
+
+        st, _, raw = self._request("POST", "/api/test-server", body={"mod_dir": str(self.base / "outside")})
+        self.assertEqual(st, 403)
+        with patch.object(dst_studio_web.dst_test_runner, "run_dedicated_test", return_value={"ok": True, "status": "PASS", "ready_marker": "mock", "elapsed_sec": 0.1, "log_tail": "ready"}):
+            st, _, raw = self._request("POST", "/api/test-server", body={"mod_dir": str(target), "timeout": 10})
+        self.assertEqual(st, 200); self.assertEqual(json.loads(raw)["test"]["status"], "PASS")
+        self.assertIn(str(target.resolve()), self.server.studio_state.last_server_tests)
+        st, _, raw = self._request("POST", "/api/slot-agent", body={"mod_dir": str(target), "instruction": "保留当前效果", "profile_id": "local-mock"})
+        self.assertEqual(st, 200, raw.decode())
+        self.assertNotIn(str(target.resolve()), self.server.studio_state.last_server_tests)
+        with patch.object(dst_studio_web.dst_test_runner, "run_dedicated_test", return_value={"ok": True, "status": "PASS", "ready_marker": "mock", "elapsed_sec": 0.1, "log_tail": "ready"}):
+            st, _, raw = self._request("POST", "/api/test-server", body={"mod_dir": str(target), "timeout": 10})
+        self.assertEqual(st, 200)
+        st, _, raw = self._request("POST", "/api/package", body={"mod_dir": str(target)})
+        self.assertEqual(st, 200, raw.decode()); package = json.loads(raw)
+        self.assertTrue(Path(package["zip_path"]).is_file()); self.assertEqual(len(package["sha256"]), 64); self.assertTrue(package["guide_text"])
+        st, headers, raw = self._request("GET", "/api/package/download?id=" + package["package_id"])
+        self.assertEqual(st, 200); self.assertEqual(headers["content-type"], "application/zip"); self.assertTrue(raw.startswith(b"PK"))
+        st, _, _ = self._request("GET", "/api/package/download?id=../../secret")
+        self.assertEqual(st, 404)
+        st, _, raw = self._request("POST", "/api/llm/profiles/delete", body={"profile_id": "local-mock"})
+        self.assertEqual(st, 200); self.assertTrue(json.loads(raw)["deleted"]["ok"])
 
     def test_index_html_and_security_headers(self) -> None:
         status, headers, raw = self._request("GET", "/", include_token=False)

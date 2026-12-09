@@ -48,6 +48,10 @@ import dst_locator  # noqa: E402
 import dst_mod_remix  # noqa: E402
 import dst_scaffold  # noqa: E402
 import dst_tex_packer  # noqa: E402
+import dst_llm_hub  # noqa: E402
+import dst_slot_agent  # noqa: E402
+import dst_test_runner  # noqa: E402
+import dst_packager  # noqa: E402
 
 
 MAX_JSON_BYTES = 262_144          # 256 KiB for standard API JSON payloads
@@ -109,6 +113,11 @@ class StudioState:
     session_token: str = field(default_factory=lambda: secrets.token_urlsafe(32))
     game_home_override: Path | None = None
     quiet: bool = False
+    llm_config_dir: Path | None = None
+    _slot_sem: threading.Semaphore = field(default_factory=lambda: threading.Semaphore(2), init=False, repr=False)
+    _server_sem: threading.Semaphore = field(default_factory=lambda: threading.Semaphore(1), init=False, repr=False)
+    packages: OrderedDict[str, Path] = field(default_factory=OrderedDict, init=False, repr=False)
+    last_server_tests: dict[str, dict[str, Any]] = field(default_factory=dict, init=False, repr=False)
     _lock: threading.RLock = field(default_factory=threading.RLock, init=False, repr=False)
     _dict_cache: dict[str, Any] | None = field(default=None, init=False, repr=False)
     _packed_assets: OrderedDict[str, PackedAsset] = field(default_factory=OrderedDict, init=False, repr=False)
@@ -1311,7 +1320,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="studio-token" content="__STUDIO_TOKEN_ATTR__">
-  <title>饥荒联机版 · 零门槛造 Mod 工坊 (DST Mod Studio)</title>
+  <title>饥荒联机版 · 零门槛造 Mod 工坊 v3.0 (DST Mod Studio)</title>
   <style nonce="__STUDIO_NONCE__">
     :root {
       --bg: #13110f;
@@ -1503,7 +1512,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .field { display: flex; flex-direction: column; gap: 5px; }
     .field.full { grid-column: 1 / -1; }
     label { font-size: 12px; font-weight: 600; color: var(--muted); }
-    input[type="text"], input[type="number"], select, textarea {
+    input:not([type]), input[type="text"], input[type="number"], input[type="password"], input[type="url"], select, textarea {
       width: 100%;
       background: var(--bg);
       color: var(--text);
@@ -1637,11 +1646,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-mark">DST</div>
       <div>
-        <h1>饥荒联机版 · 零命令行造 Mod 工坊</h1>
+        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v3.0</span></h1>
         <p>全离线本地运行 · 严格语法与联机安全校验 · 仅读写受控目录</p>
       </div>
     </div>
     <div class="status-bar">
+      <span id="status-version" class="pill">Studio v3.0</span>
       <span id="status-py" class="pill">Python 加载中...</span>
       <span id="status-game" class="pill">游戏检测中...</span>
       <button id="btn-set-game-home" class="btn sm" type="button">手动指定游戏目录</button>
@@ -1649,14 +1659,15 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   </header>
 
   <nav class="tabs" aria-label="主功能导航">
-    <button class="tab-btn active" data-tab="create" type="button">1. 傻瓜造 Mod</button>
+    <button class="tab-btn active" data-tab="create" type="button">1. 可视化造 Mod</button>
     <button class="tab-btn" data-tab="doctor" type="button">2. 报错一键看病</button>
     <button class="tab-btn" data-tab="mods" type="button">3. Mod 体检与汉化</button>
     <button class="tab-btn" data-tab="prompt" type="button">4. 网页大模型 Prompt</button>
+    <button class="tab-btn" data-tab="models" type="button">5. 模型 API 设置中心</button>
   </nav>
 
   <main>
-    <!-- TAB 1: 傻瓜造 Mod -->
+    <!-- TAB 1: 可视化造 Mod -->
     <section id="tab-create" class="panel active">
       <div class="card">
         <h2>第一步：选择你想做的 Mod 类型</h2>
@@ -1757,6 +1768,18 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <button id="btn-gen-install" class="btn primary" type="button">生成并装入本机饥荒</button>
           </div>
           <div id="create-result" class="banner hidden"></div>
+          <hr style="border:0;border-top:1px solid var(--border);margin:16px 0;">
+          <h3>AI 定制特效（改受限槽位）</h3>
+          <p id="ai-profile-hint" class="muted">正在读取模型配置…</p>
+          <div class="row"><select id="ai-profile" aria-label="模型配置" style="min-width:220px;"></select><button id="btn-ai-settings" class="btn sm" type="button">前往 Tab 5 配置</button></div>
+          <div class="field" style="margin-top:10px;"><label for="ai-instruction">中文需求</label><textarea id="ai-instruction" rows="3" placeholder="例如：把武器攻击力提高并增加火焰附魔或发光效果提示"></textarea></div>
+          <button id="btn-slot-agent" class="btn primary" type="button" style="margin-top:8px;">AI 改槽位（最多 3 轮自愈）</button>
+          <div id="ai-rounds" class="card hidden" style="margin-top:10px;"></div>
+          <div class="row" style="margin-top:12px;">
+            <button id="btn-test-server" class="btn" type="button">无头专服真机实测</button>
+            <button id="btn-package" class="btn" type="button">一键导出好友分享 .zip</button>
+          </div>
+          <div id="pipeline-result" class="banner hidden"></div>
         </div>
 
         <div class="card">
@@ -1871,6 +1894,24 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <pre id="prompt-md-box" class="code-box" style="max-height:280px;white-space:pre-wrap;"></pre>
       </div>
     </section>
+    <section id="tab-models" class="panel">
+      <div class="card">
+        <h2>5. 模型 API 设置中心</h2>
+        <p class="muted">密钥仅保存在本机配置目录，列表只显示掩码；测试请求不会写入配置。</p>
+        <div class="form-grid">
+          <div class="field"><label for="llm-preset">厂商预设</label><select id="llm-preset"></select></div>
+          <div class="field"><label for="llm-id">profile_id</label><input id="llm-id" maxlength="64" placeholder="deepseek-main"></div>
+          <div class="field"><label for="llm-name">显示名称</label><input id="llm-name" maxlength="80"></div>
+          <div class="field"><label for="llm-provider">Provider</label><input id="llm-provider"></div>
+          <div class="field"><label for="llm-mode">Mode</label><input id="llm-mode"></div>
+          <div class="field"><label for="llm-url">Base URL</label><input id="llm-url" type="url"></div>
+          <div class="field"><label for="llm-model">模型名</label><input id="llm-model"></div>
+          <div class="field"><label for="llm-key">API Key</label><input id="llm-key" type="password" autocomplete="new-password"></div>
+        </div>
+        <div class="row" style="margin-top:12px;"><button id="btn-llm-ping" class="btn" type="button">测试连通性</button><button id="btn-llm-save" class="btn primary" type="button">保存模型配置</button><span id="llm-feedback" class="muted"></span></div>
+      </div>
+      <div class="card"><h3>已保存配置</h3><div id="llm-profiles" class="mod-list"></div></div>
+    </section>
   </main>
 
   <!-- 覆盖确认弹窗 -->
@@ -1920,7 +1961,11 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       remixEntries: [],
       remixPreviewReady: false,
       promptData: null,
-      pendingInstallPayload: null
+      pendingInstallPayload: null,
+      lastDraftDir: null,
+      lastModDir: null,
+      presets: [],
+      profiles: []
     };
 
     const $ = (id) => document.getElementById(id);
@@ -1978,12 +2023,14 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + tab));
         if (tab === "mods" && state.mods.length === 0) refreshMods();
         if (tab === "prompt" && !state.promptData) loadPrompt();
+        if (tab === "models") loadLlmSettings();
       });
     });
 
     function renderStatus() {
       const s = state.status;
       if (!s) return;
+      $("status-version").textContent = "Studio v3.0";
       const pyEl = $("status-py");
       pyEl.textContent = "Python " + s.python_version;
       pyEl.className = "pill ok";
@@ -2503,6 +2550,8 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         payload.install = install;
         payload.replace_confirmed = Boolean(replaceConfirmed);
         const res = await api("POST", "/api/generate", payload);
+        state.lastDraftDir = res.out_dir || null;
+        state.lastModDir = res.installed_to || res.out_dir || null;
         box.className = "banner ok";
         const lintCnt = res.lint ? res.lint.counts : { error: 0, warning: 0 };
         if (res.mode === "installed") {
@@ -2538,6 +2587,77 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       await submitGenerate(true, true);
       state.pendingInstallPayload = null;
     });
+
+    async function loadLlmSettings() {
+      const [presets, profiles] = await Promise.all([api("GET", "/api/llm/presets"), api("GET", "/api/llm/profiles")]);
+      state.presets = presets.presets || [];
+      state.profiles = profiles.profiles || [];
+      const presetSelect = $("llm-preset");
+      presetSelect.replaceChildren();
+      for (const p of state.presets) { const o = document.createElement("option"); o.value = p.id; o.textContent = p.name; presetSelect.appendChild(o); }
+      presetSelect.onchange = () => {
+        const p = state.presets.find((x) => x.id === presetSelect.value); if (!p) return;
+        $("llm-provider").value = p.id; $("llm-mode").value = p.mode; $("llm-url").value = p.base_url; $("llm-model").value = p.model;
+      };
+      if (state.presets.length) presetSelect.onchange();
+      renderLlmProfiles();
+    }
+    function renderLlmProfiles() {
+      const wrap = $("llm-profiles"); wrap.replaceChildren();
+      const ai = $("ai-profile"); ai.replaceChildren();
+      if (!state.profiles.length) { $("ai-profile-hint").textContent = "尚未配置模型。请在 Tab 5 添加配置后使用 AI 槽位修改。"; const option = document.createElement("option"); option.textContent = "尚无模型配置"; option.value = ""; ai.appendChild(option); }
+      else { $("ai-profile-hint").textContent = "选择一个已保存模型，AI 仅修改标记的受限代码槽位。"; }
+      if (state.profiles.length) { const preferred = localStorage.getItem("dst-studio-default-profile"); if (state.profiles.some((p) => p.id === preferred)) ai.value = preferred; }
+      for (const p of state.profiles) {
+        const opt = document.createElement("option"); opt.value = p.id; opt.textContent = p.name + " · " + p.provider; ai.appendChild(opt);
+        const row = document.createElement("div"); row.className = "row";
+        const label = document.createElement("span"); label.className = "muted"; label.textContent = p.name + " (" + p.id + ") · " + p.model + " · Key " + (p.api_key_masked || "未配置");
+        const use = document.createElement("button"); use.className = "btn sm"; use.type = "button"; use.textContent = "设为默认"; use.onclick = () => { ai.value = p.id; localStorage.setItem("dst-studio-default-profile", p.id); showToast("已设为默认模型"); };
+        const edit = document.createElement("button"); edit.className = "btn sm"; edit.type = "button"; edit.textContent = "编辑"; edit.onclick = () => {
+          $("llm-id").value = p.id; $("llm-name").value = p.name; $("llm-provider").value = p.provider; $("llm-mode").value = p.mode; $("llm-url").value = p.base_url; $("llm-model").value = p.model; $("llm-key").value = ""; window.scrollTo({ top: 0, behavior: "smooth" });
+        };
+        const del = document.createElement("button"); del.className = "btn sm"; del.type = "button"; del.textContent = "删除"; del.onclick = async () => { await api("POST", "/api/llm/profiles/delete", { profile_id: p.id }); await loadLlmSettings(); };
+        row.append(label, use, edit, del); wrap.appendChild(row);
+      }
+    }
+    $("btn-ai-settings").onclick = () => document.querySelector('[data-tab="models"]').click();
+    $("btn-llm-save").onclick = async () => {
+      const data = { id: $("llm-id").value.trim(), name: $("llm-name").value.trim(), provider: $("llm-provider").value.trim(), mode: $("llm-mode").value.trim(), base_url: $("llm-url").value.trim(), model: $("llm-model").value.trim(), api_key: $("llm-key").value };
+      try { await api("POST", "/api/llm/profiles", data); $("llm-key").value = ""; $("llm-feedback").textContent = "配置已保存（密钥输入框已清空）"; await loadLlmSettings(); }
+      catch (e) { $("llm-key").value = ""; $("llm-feedback").textContent = e.message || "保存失败"; }
+    };
+    $("btn-llm-ping").onclick = async () => {
+      const key = $("llm-key").value;
+      try { const res = await api("POST", "/api/llm/ping", { profile_id: $("llm-id").value.trim() || undefined, overrides: { provider: $("llm-provider").value, mode: $("llm-mode").value, base_url: $("llm-url").value, model: $("llm-model").value, api_key: key } }); const p = res.ping; $("llm-feedback").textContent = (p.ok ? "连接成功" : "连接失败：" + (p.error || "未知错误")) + " · " + p.latency_ms + " ms"; }
+      catch (e) { $("llm-feedback").textContent = e.message || "连接测试失败"; }
+      finally { $("llm-key").value = ""; }
+    };
+    $("btn-slot-agent").onclick = async () => {
+      const box = $("pipeline-result"); box.className = "banner"; box.textContent = "AI 正在分析受限槽位…"; box.classList.remove("hidden");
+      try {
+        const payload = { instruction: $("ai-instruction").value, profile_id: $("ai-profile").value, max_rounds: 3 };
+        if (state.lastDraftDir) payload.mod_dir = state.lastDraftDir; else { const spec = await buildSpecPayload(); payload.spec = spec.spec; payload.icon_asset_id = spec.icon_asset_id; }
+        const res = await api("POST", "/api/slot-agent", payload); state.lastDraftDir = res.out_dir; state.lastModDir = res.out_dir; state.previewFiles = res.files || {};
+        state.activePreviewFile = Object.keys(state.previewFiles).find((x) => x.endsWith(".lua")) || Object.keys(state.previewFiles)[0] || "modmain.lua";
+        renderPreviewFiles({ files: state.previewFiles, contract: null, binary_assets: [] });
+        const rounds = $("ai-rounds"); rounds.replaceChildren(); rounds.classList.remove("hidden");
+        for (const [i, round] of (res.rounds_log || res.agent.rounds_log || []).entries()) { const item = document.createElement("p"); item.textContent = "第 " + (round.round || i + 1) + " 轮 · " + (round.status || (round.ok ? "通过" : "修复中")) + " · " + (round.first_error || round.error || round.message || (round.ok ? "检查通过" : "处理中")); rounds.appendChild(item); }
+        box.className = "banner ok"; box.textContent = "AI 槽位修改完成：" + res.out_dir;
+      } catch (e) { box.className = "banner err"; box.textContent = e.message || "AI 修改失败"; }
+    };
+    $("btn-test-server").onclick = async () => {
+      const dir = state.lastModDir || state.lastDraftDir; if (!dir) { showToast("请先生成或安装 Mod"); return; }
+      const box = $("pipeline-result"); box.className = "banner"; box.textContent = "正在启动无头专服实测…"; box.classList.remove("hidden");
+      try { const r = await api("POST", "/api/test-server", { mod_dir: dir }); const t = r.test; box.className = "banner " + (t.status === "PASS" ? "ok" : t.status === "FAIL" ? "err" : "warn"); box.textContent = (t.status || "UNKNOWN") + " · ready_marker=" + (t.ready_marker || "-") + " · " + (t.elapsed_sec || "-") + " 秒\n" + (t.first_error || t.error || "") + "\n" + (t.log_tail || ""); }
+      catch (e) { box.className = "banner err"; box.textContent = e.message || "专服实测失败"; }
+    };
+    $("btn-package").onclick = async () => {
+      const dir = state.lastModDir || state.lastDraftDir; if (!dir) { showToast("请先生成或安装 Mod"); return; }
+      const box = $("pipeline-result"); box.className = "banner"; box.textContent = "正在检查并打包…"; box.classList.remove("hidden");
+      try { const p = await api("POST", "/api/package", { mod_dir: dir }); box.className = "banner ok"; box.textContent = "SHA256: " + p.sha256 + "\n文件数: " + p.file_count + " · " + p.total_bytes + " 字节\n" + p.guide_text; const a = document.createElement("button"); a.className = "btn"; a.textContent = "下载 " + p.zip_name; a.onclick = async () => { const response = await fetch("/api/package/download?id=" + encodeURIComponent(p.package_id), { headers: { "X-Studio-Token": STUDIO_TOKEN }, credentials: "same-origin" }); if (!response.ok) { showToast("下载失败"); return; } const blob = await response.blob(); const link = document.createElement("a"); link.href = URL.createObjectURL(blob); link.download = p.zip_name; link.click(); URL.revokeObjectURL(link.href); }; box.appendChild(a); }
+      catch (e) { box.className = "banner err"; box.textContent = e.message || "打包失败"; }
+    };
+    loadLlmSettings().catch((e) => { $("ai-profile-hint").textContent = e.message || "模型列表加载失败"; });
 
     // TAB 2: Doctor
     function renderDoctorResult(res) {
@@ -2953,6 +3073,140 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 """
 
 
+def _public_llm_profile(profile: dict[str, Any]) -> dict[str, Any]:
+    public = dict(profile)
+    masked = str(public.pop("api_key", ""))
+    public["api_key_masked"] = masked
+    public["has_api_key"] = bool(masked and masked not in {"", "未配置"})
+    return public
+
+
+def _public_llm_profiles(config_dir: Path | None) -> list[dict[str, Any]]:
+    return [_public_llm_profile(item) for item in dst_llm_hub.load_profiles(config_dir)]
+
+
+def _resolve_pipeline_target(state: StudioState, value: Any) -> Path:
+    if not isinstance(value, str) or not value.strip():
+        raise ApiError(422, "validation_error", "必须提供 mod_dir")
+    raw = Path(value).expanduser()
+    try:
+        target = raw.resolve(strict=True)
+        allowed = [state.output_root.resolve()]
+        game_home = _safe_game_home(state)
+        if game_home is not None:
+            allowed.append((game_home / "mods").resolve())
+    except (OSError, RuntimeError):
+        raise ApiError(403, "forbidden_path", "目标 Mod 路径不可访问") from None
+    if not target.is_dir() or not any(target == root or root in target.parents for root in allowed):
+        raise ApiError(403, "forbidden_path", "目标 Mod 路径越界，已拦截")
+    if (target / "modinfo.lua").is_symlink() or not (target / "modinfo.lua").is_file():
+        raise ApiError(422, "invalid_mod", "目标目录缺少有效 modinfo.lua")
+    return target
+
+
+def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -> dict[str, Any]:
+    if path == "/api/llm/profiles":
+        try:
+            profile = dst_llm_hub.save_profile(body, config_dir=state.llm_config_dir, keep_existing_key=True)
+        except Exception:
+            raise ApiError(422, "profile_error", "模型配置无效或保存失败") from None
+        return {"ok": True, "profile": _public_llm_profile(profile), "profiles": _public_llm_profiles(state.llm_config_dir)}
+    if path == "/api/llm/profiles/delete":
+        profile_id = body.get("profile_id")
+        if not isinstance(profile_id, str) or not profile_id:
+            raise ApiError(422, "validation_error", "必须提供 profile_id")
+        deleted = dst_llm_hub.delete_profile(profile_id, config_dir=state.llm_config_dir)
+        return {"ok": True, "deleted": deleted, "profiles": _public_llm_profiles(state.llm_config_dir)}
+    if path == "/api/llm/ping":
+        overrides = body.get("overrides")
+        if overrides is not None and not isinstance(overrides, dict):
+            raise ApiError(422, "validation_error", "overrides 必须是对象")
+        overrides = dict(overrides or {})
+        if body.get("profile_id") and not str(overrides.get("api_key", "")).strip():
+            overrides.pop("api_key", None)
+        result = dst_llm_hub.ping_profile(body.get("profile_id"), overrides=overrides or None, config_dir=state.llm_config_dir)
+        return {"ok": True, "ping": result}
+    if path == "/api/slot-agent":
+        instruction = body.get("instruction")
+        if not isinstance(instruction, str) or not instruction.strip():
+            raise ApiError(422, "validation_error", "请填写中文改造需求")
+        if not state._slot_sem.acquire(blocking=False):
+            raise ApiError(429, "busy", "AI 槽位任务繁忙，请稍后重试")
+        try:
+            if body.get("mod_dir"):
+                target = _resolve_pipeline_target(state, body["mod_dir"])
+            else:
+                bundle = {"spec": body.get("spec"), "icon_asset_id": body.get("icon_asset_id")}
+                norm_spec, files, binary, contract, _ = _prepare_mod_bundle(state, bundle)
+                if not contract["ok"]:
+                    raise ApiError(422, "contract_failed", "草稿结构校验失败", details={"contract": contract})
+                name = f"{norm_spec['mod_id']}_ai_{_utc_stamp()}_{secrets.token_hex(3)}"
+                target = (state.output_root / name).resolve()
+                if target.parent != state.output_root.resolve():
+                    raise ApiError(403, "forbidden_path", "草稿路径越界")
+                _write_bundle_atomically(files, binary, target)
+            mod_id = target.name
+            if not body.get("mod_dir"):
+                mod_id = norm_spec["mod_id"]
+            with state._lock:
+                state.last_server_tests.pop(str(target), None)
+            result = dst_slot_agent.run_slot_agent(target, instruction=instruction.strip(), profile_id=body.get("profile_id"), overrides=body.get("overrides"), game_home=_safe_game_home(state), max_rounds=min(3, max(1, int(body.get("max_rounds", 3)))), config_dir=state.llm_config_dir)
+            text_files = {}
+            for item in target.rglob("*"):
+                if item.is_file() and not item.is_symlink() and item.suffix.lower() in {".lua", ".txt", ".json"}:
+                    try:
+                        text_files[item.relative_to(target).as_posix()] = item.read_text(encoding="utf-8", errors="replace")
+                    except OSError:
+                        pass
+            return {"ok": True, "out_dir": str(target), "mod_id": mod_id, "agent": result, "rounds_log": result.get("rounds_log", []), "files": text_files}
+        except (ValueError, TypeError) as exc:
+            raise ApiError(422, "slot_agent_error", str(exc)) from None
+        finally:
+            state._slot_sem.release()
+    if path == "/api/test-server":
+        target = _resolve_pipeline_target(state, body.get("mod_dir"))
+        try:
+            timeout = float(body.get("timeout", 45))
+        except (TypeError, ValueError):
+            raise ApiError(422, "validation_error", "timeout 必须为数字") from None
+        if not 10 <= timeout <= 90:
+            raise ApiError(422, "validation_error", "timeout 必须在 10 到 90 秒之间")
+        if not state._server_sem.acquire(blocking=False):
+            raise ApiError(429, "busy", "专服实测正在运行，请稍后重试")
+        try:
+            result = dst_test_runner.run_dedicated_test(target, game_home=_safe_game_home(state), timeout=timeout)
+            state.last_server_tests[str(target)] = result
+        finally:
+            state._server_sem.release()
+        return {"ok": True, "mod_dir": str(target), "test": result}
+    if path == "/api/package":
+        target = _resolve_pipeline_target(state, body.get("mod_dir"))
+        output_root = state.output_root.resolve()
+        package_dir = output_root / "packages"
+        if package_dir.is_symlink():
+            raise ApiError(403, "forbidden_path", "打包目录不能是符号链接")
+        package_dir.mkdir(parents=True, exist_ok=True)
+        package_root = package_dir.resolve()
+        if package_root.parent != output_root:
+            raise ApiError(403, "forbidden_path", "打包目录越界")
+        pkg_id = uuid.uuid4().hex
+        out_zip = (package_root / f"{pkg_id}.zip").resolve()
+        if out_zip.parent != package_root:
+            raise ApiError(403, "forbidden_path", "打包路径越界")
+        result = dst_packager.package_mod(target, out_zip, include_guide=True, run_lint=True, server_test_result=state.last_server_tests.get(str(target)), game_home=_safe_game_home(state))
+        with state._lock:
+            state.packages[pkg_id] = out_zip
+            state.packages.move_to_end(pkg_id)
+            while len(state.packages) > 16:
+                _, old = state.packages.popitem(last=False)
+                try:
+                    old.unlink(missing_ok=True)
+                except OSError:
+                    pass
+        return {"ok": True, "package_id": pkg_id, **result}
+    raise ApiError(404, "not_found", f"未知接口：POST {path}")
+
+
 class StudioHTTPServer(ThreadingHTTPServer):
     """Multi-threaded loopback HTTP server holding StudioState."""
 
@@ -3080,6 +3334,8 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                     f"default-src 'none'; "
                     f"script-src 'nonce-{nonce}'; "
                     f"style-src 'nonce-{nonce}'; "
+                    f"style-src-elem 'nonce-{nonce}'; "
+                    f"style-src-attr 'unsafe-inline'; "
                     f"img-src 'self' data: blob:; "
                     f"connect-src 'self'; "
                     f"base-uri 'none'; "
@@ -3100,6 +3356,34 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self._enforce_token()
 
             if method == "GET":
+                if path == "/api/llm/presets":
+                    self._write_json(200, {"ok": True, "presets": dst_llm_hub.list_presets()})
+                    return
+                if path == "/api/llm/profiles":
+                    self._write_json(200, {"ok": True, "profiles": _public_llm_profiles(state.llm_config_dir)})
+                    return
+                if path == "/api/package/download":
+                    query = __import__("urllib.parse", fromlist=["parse_qs"]).parse_qs(urlsplit(self.path).query)
+                    pkg_id = (query.get("id") or [""])[0]
+                    if not re.fullmatch(r"[a-f0-9]{32}", pkg_id):
+                        raise ApiError(404, "package_not_found", "导出文件不存在")
+                    with state._lock:
+                        package = state.packages.get(pkg_id)
+                    package_root = (state.output_root / "packages").resolve()
+                    if package is None or not package.is_file() or package.resolve().parent != package_root:
+                        raise ApiError(404, "package_not_found", "导出文件不存在或已过期")
+                    data = package.read_bytes()
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/zip")
+                    self.send_header("Content-Length", str(len(data)))
+                    self.send_header("Content-Disposition", f'attachment; filename="{package.name}"')
+                    self.send_header("Cache-Control", "no-store")
+                    self.send_header("X-Content-Type-Options", "nosniff")
+                    self.send_header("Content-Security-Policy", "default-src 'none'")
+                    self.end_headers()
+                    if self.command != "HEAD":
+                        self.wfile.write(data)
+                    return
                 if path == "/api/status":
                     self._write_json(200, _build_status_payload(state))
                     return
@@ -3123,6 +3407,10 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 raise ApiError(404, "not_found", f"未知接口：GET {path}")
 
             if method == "POST":
+                if path in {"/api/llm/profiles", "/api/llm/profiles/delete", "/api/llm/ping", "/api/slot-agent", "/api/test-server", "/api/package"}:
+                    body = self._read_json_body(MAX_JSON_BYTES)
+                    self._write_json(200, _handle_pipeline_post(state, path, body))
+                    return
                 if path == "/api/settings/game-home":
                     body = self._read_json_body(MAX_JSON_BYTES)
                     self._write_json(200, _handle_set_game_home(state, body))
@@ -3193,6 +3481,7 @@ def create_server(
     game_home: str | None = None,
     output_root: Path | None = None,
     backup_root: Path | None = None,
+    llm_config_dir: Path | None = None,
     quiet: bool = False,
 ) -> StudioHTTPServer:
     """Create a configured loopback StudioHTTPServer without opening a browser."""
@@ -3208,6 +3497,7 @@ def create_server(
         backup_root=backup_root or (REPO_ROOT / "studio_backups"),
         game_home_override=resolved_home,
         quiet=quiet,
+        llm_config_dir=llm_config_dir,
     )
     return StudioHTTPServer(("127.0.0.1", port), state)
 
