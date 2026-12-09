@@ -215,6 +215,14 @@ class TestDstStudioWeb(unittest.TestCase):
         self.assertIn('id="enable-smoke-check"', html_text)
         self.assertIn('id="conflict-radar-panel"', html_text)
         self.assertIn("/api/conflict-radar", html_text)
+        self.assertIn('role="tablist"', html_text)
+        self.assertIn('id="tab-bricks"', html_text)
+        self.assertIn('id="bricks-composer-panel"', html_text)
+        self.assertIn('id="client-test-panel"', html_text)
+        self.assertIn('id="publish-dryrun-panel"', html_text)
+        self.assertIn("/api/bricks", html_text)
+        self.assertIn("/api/client-test", html_text)
+        self.assertIn("/api/publish/dry-run", html_text)
         m = re.search(r'<meta name="studio-token" content="([^"]+)"', html_text)
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), self.token)
@@ -477,6 +485,117 @@ class TestDstStudioWeb(unittest.TestCase):
         self.assertTrue(applied["lint"]["ok"])
         self.assertTrue((self.sample_mod / "scripts" / "dst_studio_i18n_zh.lua").is_file())
         self.assertTrue((self.sample_mod / "modmain.lua.bak").is_file())
+
+    def test_v4_bricks_client_test_and_publish_dry_run_flow(self) -> None:
+        # 1. GET /api/bricks returns all 20 bricks with zero _root leakage
+        st, _, raw = self._request("GET", "/api/bricks")
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        bricks_res = json.loads(raw)
+        self.assertTrue(bricks_res["ok"])
+        self.assertEqual(bricks_res["count"], 20)
+        self.assertTrue(all("_root" not in b for b in bricks_res["bricks"]))
+
+        # 2. POST /api/bricks/plan recommends bricks and base template
+        st, _, raw = self._request(
+            "POST",
+            "/api/bricks/plan",
+            body={"prompt": "右上角小地图 快捷键开关 拖拽记忆"},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        plan_res = json.loads(raw)
+        self.assertTrue(plan_res["plan"]["ok"])
+        self.assertTrue(len(plan_res["plan"]["brick_ids"]) >= 1)
+
+        # 3. POST /api/bricks/add creates client_hud draft, composes bricks, passes strict lint
+        st, _, raw = self._request(
+            "POST",
+            "/api/bricks/add",
+            body={
+                "create_draft": True,
+                "template": "client_hud",
+                "mod_id": "web_hud_demo",
+                "mod_name": "工坊积木小地图",
+                "brick_ids": ["hud_widget", "hotkey_guard", "draggable_persist"],
+                "lint": True,
+            },
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        add_res = json.loads(raw)
+        self.assertTrue(add_res["ok"])
+        self.assertTrue(add_res["created_draft"])
+        self.assertIn("hud_widget", add_res["installed_bricks"])
+        self.assertIn("hotkey_guard", add_res["installed_bricks"])
+        self.assertIn("draggable_persist", add_res["installed_bricks"])
+        self.assertTrue(add_res["lint"]["ok"], add_res["lint"])
+        self.assertTrue(all(not Path(p).is_absolute() for p in add_res["files_written"]))
+        draft_dir = Path(add_res["out_dir"])
+        self.assertTrue(draft_dir.is_dir())
+
+        # 4. Client-only safety guard blocks worldgen_tile without force=True
+        st, _, raw = self._request(
+            "POST",
+            "/api/bricks/add",
+            body={"mod_dir": str(draft_dir), "brick_ids": ["worldgen_tile"], "force": False},
+        )
+        self.assertEqual(st, 422, raw.decode("utf-8"))
+        self.assertEqual(json.loads(raw)["error"]["code"], "brick_error")
+
+        # 5. POST /api/client-test verifies zh & en locales on the composed draft
+        for locale in ("zh", "en"):
+            st, _, raw = self._request(
+                "POST",
+                "/api/client-test",
+                body={"mod_dir": str(draft_dir), "locale": locale},
+            )
+            self.assertEqual(st, 200, raw.decode("utf-8"))
+            ct_res = json.loads(raw)
+            report = ct_res["report"]
+            self.assertIn(report["status"], {"PASS", "UNKNOWN"}, report)
+            self.assertFalse(Path(report["mod_dir"]).is_absolute())
+            if report["status"] == "PASS":
+                self.assertEqual(report["phases"]["modinfo"], "PASS")
+                self.assertEqual(report["phases"]["lifecycle"], "PASS")
+                self.assertEqual(report.get("active_key_handlers_after_cleanup"), 0)
+
+        # 6. POST /api/publish/dry-run validates exclusions and cleans temp staging
+        (draft_dir / "modicon.xml").write_text(
+            '<Atlas><Texture filename="modicon.tex" /><Elements><Element name="modicon.tex" u1="0" u2="1" v1="0" v2="1" /></Elements></Atlas>\n',
+            encoding="utf-8",
+        )
+        (draft_dir / "modicon.tex").write_bytes(b"KTEX" + b"\x00" * 32)
+        modinfo_path = draft_dir / "modinfo.lua"
+        modinfo_txt = modinfo_path.read_text(encoding="utf-8")
+        if "icon_atlas" not in modinfo_txt:
+            modinfo_path.write_text(
+                modinfo_txt + '\nicon_atlas = "modicon.xml"\nicon = "modicon.tex"\n',
+                encoding="utf-8",
+            )
+        st, _, raw = self._request(
+            "POST",
+            "/api/publish/dry-run",
+            body={"mod_dir": str(draft_dir), "visibility": "hidden", "auto_preview": True},
+        )
+        self.assertEqual(st, 200, raw.decode("utf-8"))
+        pub_res = json.loads(raw)
+        self.assertTrue(pub_res["dry_run"])
+        self.assertTrue(pub_res["publish"]["ok"], pub_res["publish"])
+        self.assertIn("dst_bricks_manifest.json", pub_res["publish"]["excluded_junk"])
+        self.assertIn("modmain.lua", pub_res["publish"]["files"])
+        self.assertNotIn("dst_bricks_manifest.json", pub_res["publish"]["files"])
+
+        # 7. Security boundaries reject out-of-bounds mod_dir and invalid mod_key
+        outside = self.game_home.parent / "outside_mod"
+        outside.mkdir(exist_ok=True)
+        (outside / "modinfo.lua").write_text('name = "Outside"\n', encoding="utf-8")
+        for endpoint, extra in (
+            ("/api/bricks/add", {"brick_ids": ["hotkey_guard"]}),
+            ("/api/client-test", {"locale": "zh"}),
+            ("/api/publish/dry-run", {"visibility": "hidden"}),
+        ):
+            st_dir, _, _ = self._request("POST", endpoint, body={"mod_dir": str(outside), **extra})
+            self.assertEqual(st_dir, 403, endpoint)
+            st_key, _, _ = self._request("POST", endpoint, body={"mod_key": "../bad", **extra})
+            self.assertIn(st_key, (400, 403), endpoint)
 
 
 if __name__ == "__main__":

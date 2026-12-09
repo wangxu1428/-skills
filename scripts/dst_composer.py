@@ -106,11 +106,39 @@ def _base_template(bricks: Sequence[dict[str, Any]], prompt: str = "") -> str:
     return "native_hybrid" if domains else "tweak"
 
 
+ZH_BRICK_KEYWORDS: dict[str, tuple[str, ...]] = {
+    "hud_widget": ("小地图", "角标", "面板", "悬浮", "右上角", "左上角", "界面", "hud"),
+    "hotkey_guard": ("快捷键", "热键", "按键", "防误触", "聊天框", "开关"),
+    "draggable_persist": ("拖拽", "拖动", "位置记忆", "记忆位置", "持久化", "拖放"),
+    "camera_smooth": ("平滑镜头", "镜头", "阻尼", "丝滑", "视角", "240"),
+    "container_ui": ("容器", "箱子", "背包", "格子", "槽位", "储物"),
+    "replica_netvar": ("联机同步", "同步变量", "状态同步", "数值同步", "netvar"),
+    "mod_rpc": ("rpc", "网络通信", "客户端请求", "发包", "远程调用"),
+    "shard_sync": ("洞穴", "分片", "跨世界", "地表洞穴", "多层世界"),
+    "user_command": ("斜杠命令", "聊天指令", "命令", "指令", "控制台"),
+    "action_sg_predict": ("自定义动作", "动作", "状态机", "预测", "右键交互", "施法"),
+    "boss_brain_sg": ("boss", "首领", "怪物", "生物ai", "行为树"),
+    "skilltree": ("技能树", "天赋树", "天赋", "洞察"),
+    "worldgen_tile": ("地皮", "地形", "世界生成", "生态群系", "小地图纹理"),
+    "bilingual_config": ("双语", "中英文", "多语言", "汉化", "配置项"),
+    "save_migration": ("存档", "读档", "存档迁移", "旧档兼容"),
+    "modicon_preview": ("图标", "预览图", "modicon", "贴图", "封面"),
+    "workshop_publish": ("创意工坊", "工坊", "发布", "上传", "steam"),
+    "native_dinput8_proxy": ("dinput8", "原生代理", "dll代理", "原生插件"),
+    "native_egl_pacer": ("解锁帧率", "稳帧", "帧率上限", "vsync", "高刷", "240fps", "144hz"),
+    "native_safe_deploy": ("安全部署", "备份还原", "一键回滚", "bin64"),
+}
+
+
 def plan_bricks(prompt: str, bricks: Sequence[dict[str, Any]]) -> dict[str, Any]:
     """Rank bricks against a bilingual idea, resolve dependencies and report conflicts."""
     query, ranked = prompt.casefold(), []
     for brick in bricks:
-        fields = [brick.get(k, "") for k in ("id", "title_zh", "title_en", "summary_zh", "summary_en")] + list(brick.get("keywords", []))
+        fields = (
+            [brick.get(k, "") for k in ("id", "title_zh", "title_en", "summary_zh", "summary_en")]
+            + list(brick.get("keywords", []))
+            + list(ZH_BRICK_KEYWORDS.get(str(brick.get("id", "")), ()))
+        )
         score = 0
         for value in fields:
             phrase = str(value).casefold().strip()

@@ -53,6 +53,9 @@ import dst_slot_agent  # noqa: E402
 import dst_test_runner  # noqa: E402
 import dst_packager  # noqa: E402
 import dst_conflict_radar  # noqa: E402
+import dst_composer  # noqa: E402
+import dst_client_harness  # noqa: E402
+import dst_workshop_publish  # noqa: E402
 
 
 MAX_JSON_BYTES = 262_144          # 256 KiB for standard API JSON payloads
@@ -297,6 +300,7 @@ def _build_status_payload(state: StudioState) -> dict[str, Any]:
     scripts_zip = dst_locator.locate_scripts_zip(game_home=override_str)
     return {
         "ok": True,
+        "version": "4.0.0",
         "python_version": platform.python_version(),
         "platform": sys.platform,
         "game_found": game_home is not None,
@@ -304,6 +308,7 @@ def _build_status_payload(state: StudioState) -> dict[str, Any]:
         "game_build": build,
         "scripts_zip_found": scripts_zip is not None,
         "mods_count": len(mods),
+        "bricks_count": len(dst_composer.load_bricks()),
         "capabilities": {
             "scaffold": True,
             "cn_dict": True,
@@ -312,6 +317,9 @@ def _build_status_payload(state: StudioState) -> dict[str, Any]:
             "lint": True,
             "remix": True,
             "prompt": True,
+            "bricks": True,
+            "client_test": True,
+            "publish_dry_run": True,
         },
         "limits": {
             "max_json_bytes": MAX_JSON_BYTES,
@@ -1352,7 +1360,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="studio-token" content="__STUDIO_TOKEN_ATTR__">
-  <title>饥荒联机版 · 零门槛造 Mod 工坊 v3.5 (DST Mod Studio)</title>
+  <title>饥荒联机版 · 零门槛造 Mod 工坊 v4.0 (DST Mod Studio)</title>
   <style nonce="__STUDIO_NONCE__">
     :root {
       --bg: #13110f;
@@ -1446,29 +1454,50 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     .tabs {
       max-width: 1360px;
       margin: 18px auto 0;
-      padding: 0 24px;
+      padding: 0 24px 4px;
       display: flex;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      overflow-x: auto;
+      scroll-snap-type: inline proximity;
+      scrollbar-width: none;
       gap: 8px;
     }
+    .tabs::-webkit-scrollbar { display: none; }
     .tab-btn {
       appearance: none;
+      flex: none;
+      position: relative;
+      scroll-snap-align: start;
       border: 1px solid var(--border);
       background: var(--bg-soft);
       color: var(--muted);
-      padding: 10px 18px;
+      padding: 10px 16px;
       border-radius: 10px;
       cursor: pointer;
       font-size: 14px;
       font-weight: 600;
-      transition: all 0.15s ease;
+      white-space: nowrap;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
     }
     .tab-btn:hover { border-color: var(--amber); color: var(--text); }
-    .tab-btn.active {
+    .tab-btn:focus-visible, .btn:focus-visible, .chip:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 2px;
+    }
+    .tab-btn.active, .tab-btn[aria-selected="true"] {
       background: var(--amber);
       color: #16120e;
       border-color: var(--amber);
       box-shadow: 0 4px 14px rgba(245, 158, 11, 0.25);
+    }
+    .tab-btn[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 3px;
+      border-bottom: 2px solid #16120e;
+      border-radius: 2px;
     }
     main {
       max-width: 1360px;
@@ -1671,6 +1700,55 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       color: var(--text); padding: 10px 16px; border-radius: 10px;
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); font-size: 13px;
     }
+    .bricks-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .brick-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 12px;
+      cursor: pointer;
+      transition: border-color 0.14s ease, background 0.14s ease;
+    }
+    .brick-card:hover { border-color: var(--amber); }
+    .brick-card.selected {
+      border-color: var(--amber);
+      background: linear-gradient(180deg, rgba(245, 158, 11, 0.16), rgba(36, 32, 27, 0.96));
+      box-shadow: 0 0 0 1px var(--amber);
+    }
+    .brick-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--text);
+    }
+    .brick-head input[type="checkbox"] {
+      width: 15px;
+      height: 15px;
+      accent-color: var(--amber);
+      cursor: pointer;
+    }
+    .brick-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      font-size: 11px;
+    }
+    .chip.active {
+      background: var(--amber);
+      color: #16120e;
+      border-color: var(--amber);
+      font-weight: 700;
+    }
   </style>
 </head>
 <body>
@@ -1678,29 +1756,30 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-mark">DST</div>
       <div>
-        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v3.5</span></h1>
-        <p>全离线本地运行 · 严格语法与联机安全校验 · 仅读写受控目录</p>
+        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v4.0</span></h1>
+        <p>全离线本地运行 · 20 积木仓 + 纯客户端回归 + 工坊预检 · 仅读写受控目录</p>
       </div>
     </div>
     <div class="status-bar">
-      <span id="status-version" class="pill">Studio v3.5</span>
+      <span id="status-version" class="pill">Studio v4.0</span>
       <span id="status-py" class="pill">Python 加载中...</span>
       <span id="status-game" class="pill">游戏检测中...</span>
       <button id="btn-set-game-home" class="btn sm" type="button">手动指定游戏目录</button>
     </div>
   </header>
 
-  <nav class="tabs" aria-label="主功能导航">
-    <button class="tab-btn active" data-tab="create" type="button">1. 可视化造 Mod</button>
-    <button class="tab-btn" data-tab="doctor" type="button">2. 报错一键看病</button>
-    <button class="tab-btn" data-tab="mods" type="button">3. Mod 体检与汉化</button>
-    <button class="tab-btn" data-tab="prompt" type="button">4. 网页大模型 Prompt</button>
-    <button class="tab-btn" data-tab="models" type="button">5. 模型 API 设置中心</button>
+  <nav class="tabs" role="tablist" aria-label="主功能导航">
+    <button class="tab-btn active" id="tab-btn-create" role="tab" aria-selected="true" data-tab="create" type="button">1. 可视化造 Mod</button>
+    <button class="tab-btn" id="tab-btn-doctor" role="tab" aria-selected="false" data-tab="doctor" type="button">2. 报错一键看病</button>
+    <button class="tab-btn" id="tab-btn-mods" role="tab" aria-selected="false" data-tab="mods" type="button">3. Mod 体检与汉化</button>
+    <button class="tab-btn" id="tab-btn-prompt" role="tab" aria-selected="false" data-tab="prompt" type="button">4. 网页大模型 Prompt</button>
+    <button class="tab-btn" id="tab-btn-models" role="tab" aria-selected="false" data-tab="models" type="button">5. 模型 API 设置中心</button>
+    <button class="tab-btn" id="tab-btn-bricks" role="tab" aria-selected="false" data-tab="bricks" type="button">6. 积木仓与客户端实测</button>
   </nav>
 
   <main>
     <!-- TAB 1: 可视化造 Mod -->
-    <section id="tab-create" class="panel active">
+    <section id="tab-create" class="panel active" role="tabpanel" aria-labelledby="tab-btn-create">
       <div class="card">
         <h2>第一步：选择你想做的 Mod 类型</h2>
         <div id="tpl-grid" class="tpl-grid"></div>
@@ -1863,7 +1942,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </section>
 
     <!-- TAB 3: Mod 体检与汉化 -->
-    <section id="tab-mods" class="panel">
+    <section id="tab-mods" class="panel" role="tabpanel" aria-labelledby="tab-btn-mods">
       <div class="split" style="grid-template-columns: minmax(280px, 0.72fr) minmax(380px, 1.28fr);">
         <div class="card">
           <div class="row" style="justify-content:space-between;margin-bottom:10px;">
@@ -1879,16 +1958,22 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             <h2 id="selected-mod-title" style="margin:0;">请在左侧选择一个 Mod</h2>
             <div class="row">
               <button id="btn-run-lint" class="btn" type="button" disabled>严格静态体检</button>
+              <button id="btn-run-client-test-mod" class="btn" type="button" disabled>纯客户端实测</button>
               <button id="btn-load-remix" class="btn primary" type="button" disabled>导出 / 汉化词条</button>
             </div>
           </div>
 
-          <div id="mod-work-status" class="banner hidden"></div>
+          <div id="mod-work-status" class="banner hidden" aria-live="polite"></div>
 
           <div id="lint-section" class="hidden">
             <h3>静态体检结果</h3>
             <div id="lint-summary" class="row" style="margin-bottom:10px;"></div>
             <div id="lint-issues" style="max-height:360px;overflow-y:auto;"></div>
+          </div>
+
+          <div id="mod-client-test-section" class="hidden" style="margin-top:12px;">
+            <h3>纯客户端 Lua 5.1 实测结果</h3>
+            <div id="mod-client-test-output" aria-live="polite"></div>
           </div>
 
           <div id="remix-section" class="hidden">
@@ -1934,7 +2019,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </section>
 
     <!-- TAB 4: 网页大模型 Prompt -->
-    <section id="tab-prompt" class="panel">
+    <section id="tab-prompt" class="panel" role="tabpanel" aria-labelledby="tab-btn-prompt">
       <div class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:10px;">
           <div>
@@ -1953,7 +2038,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <pre id="prompt-md-box" class="code-box" style="max-height:280px;white-space:pre-wrap;"></pre>
       </div>
     </section>
-    <section id="tab-models" class="panel">
+    <section id="tab-models" class="panel" role="tabpanel" aria-labelledby="tab-btn-models">
       <div class="card">
         <h2>5. 模型 API 设置中心</h2>
         <p class="muted">密钥仅保存在本机配置目录，列表只显示掩码；测试请求不会写入配置。</p>
@@ -1970,6 +2055,124 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
         <div class="row" style="margin-top:12px;"><button id="btn-llm-ping" class="btn" type="button">测试连通性</button><button id="btn-llm-save" class="btn primary" type="button">保存模型配置</button><span id="llm-feedback" class="muted"></span></div>
       </div>
       <div class="card"><h3>已保存配置</h3><div id="llm-profiles" class="mod-list"></div></div>
+    </section>
+
+    <!-- TAB 6: v4.0 积木仓与客户端实测 -->
+    <section id="tab-bricks" class="panel" role="tabpanel" aria-labelledby="tab-btn-bricks">
+      <div id="bricks-composer-panel" class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">20 块正交能力积木仓（可视化规划与拼装）</h2>
+            <p class="muted" style="margin:4px 0 0;">用一句话自动匹配推荐模板与积木，或直接勾选能力块一键合成草稿并执行严格 Lint。</p>
+          </div>
+          <span id="brick-selected-count" class="pill">已选 0 / 20 块</span>
+        </div>
+
+        <div class="row" style="margin:10px 0;">
+          <label for="brick-plan-input" style="min-width:96px;">一句话规划</label>
+          <input id="brick-plan-input" type="text" style="flex:1;min-width:240px;" placeholder="例如：右上角可拖拽实时小地图，带快捷键防误触与平滑镜头">
+          <button id="btn-brick-plan" class="btn primary" type="button">智能推荐积木</button>
+          <button id="btn-bricks-clear" class="btn sm" type="button">清空勾选</button>
+        </div>
+        <div id="brick-plan-result" class="hidden" style="margin-bottom:10px;" aria-live="polite"></div>
+
+        <div id="brick-domain-filters" class="row" style="margin-bottom:8px;">
+          <button class="chip active" data-domain="all" type="button">全部</button>
+          <button class="chip" data-domain="client_ui" type="button">客户端 UI</button>
+          <button class="chip" data-domain="networking" type="button">联机与分片</button>
+          <button class="chip" data-domain="gameplay,worldgen" type="button">玩法与世界</button>
+          <button class="chip" data-domain="ops" type="button">运维与发布</button>
+          <button class="chip" data-domain="native" type="button">原生混合</button>
+        </div>
+
+        <div id="bricks-grid" class="bricks-grid"></div>
+
+        <div class="card" style="margin-top:14px;background:var(--bg-soft);">
+          <h3 style="margin-top:0;">合成目标与一键注入</h3>
+          <div class="form-grid">
+            <div class="field">
+              <label for="brick-target-mode">写入方式</label>
+              <select id="brick-target-mode">
+                <option value="draft">新建隔离草稿并注入积木（零破坏）</option>
+                <option value="existing">注入到已有草稿或本机 Mod</option>
+              </select>
+            </div>
+            <div id="brick-draft-tpl-wrap" class="field">
+              <label for="brick-draft-template">基础模板</label>
+              <select id="brick-draft-template"></select>
+            </div>
+            <div id="brick-draft-id-wrap" class="field">
+              <label for="brick-draft-mod-id">草稿 Mod ID（英文小写与下划线）</label>
+              <input id="brick-draft-mod-id" type="text" value="studio_bricks_demo" maxlength="48">
+            </div>
+            <div id="brick-draft-name-wrap" class="field">
+              <label for="brick-draft-mod-name">草稿中文显示名</label>
+              <input id="brick-draft-mod-name" type="text" value="积木拼装测试 Mod" maxlength="64">
+            </div>
+            <div id="brick-existing-wrap" class="field full hidden">
+              <label for="brick-existing-target">选择已有草稿或本机 Mod</label>
+              <select id="brick-existing-target"></select>
+            </div>
+          </div>
+          <div class="row" style="margin-top:12px;">
+            <button id="btn-bricks-dryrun" class="btn" type="button">预演依赖检查 (Dry-Run)</button>
+            <button id="btn-bricks-add" class="btn success" type="button">一键合成积木并严格 Lint</button>
+          </div>
+          <div id="bricks-add-result" style="margin-top:12px;" aria-live="polite"></div>
+        </div>
+      </div>
+
+      <div id="v4-verify-panel">
+        <div class="card">
+          <div class="row" style="justify-content:space-between;align-items:center;">
+            <div class="row" style="flex:1;min-width:260px;">
+              <label for="v4-target-select" style="white-space:nowrap;">当前待测 Mod 目标</label>
+              <select id="v4-target-select" style="flex:1;max-width:520px;"></select>
+            </div>
+            <button id="btn-v4-refresh-targets" class="btn sm" type="button">刷新目标列表</button>
+          </div>
+        </div>
+
+        <div class="split">
+          <div id="client-test-panel" class="card">
+            <h2>纯客户端 Lua 5.1 行为回归 (dst_client_harness)</h2>
+            <p class="muted">离线验证裸沙箱双语 modinfo、__STRICT、Controls/MapScreen 生命周期与快捷键防误触清理。</p>
+            <div class="row" style="margin-bottom:10px;">
+              <label for="client-test-locale">语言环境</label>
+              <select id="client-test-locale" style="width:150px;">
+                <option value="zh">zh（简体中文）</option>
+                <option value="en">en（English）</option>
+              </select>
+              <button id="btn-run-client-test" class="btn primary" type="button">运行纯客户端实测</button>
+            </div>
+            <div id="client-test-result" aria-live="polite"></div>
+          </div>
+
+          <div id="publish-dryrun-panel" class="card">
+            <h2>Steam 创意工坊安全预检 (dst_workshop_publish)</h2>
+            <div class="banner" style="margin-bottom:10px;">安全只读预演：仅检查 AppID 322330 必需字段与文件过滤清单，绝不自动登录 Steam 或线上上传，预演结束即清理临时目录。</div>
+            <div class="form-grid" style="margin-bottom:10px;">
+              <div class="field">
+                <label for="publish-visibility">可见性预设</label>
+                <select id="publish-visibility">
+                  <option value="hidden">hidden（隐藏自测）</option>
+                  <option value="friends">friends（仅好友）</option>
+                  <option value="unlisted">unlisted（仅链接）</option>
+                  <option value="public">public（公开）</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="publish-changenote">更新说明（可选）</label>
+                <input id="publish-changenote" type="text" maxlength="200" placeholder="例如：初始版本发布">
+              </div>
+            </div>
+            <div class="row" style="margin-bottom:10px;">
+              <button id="btn-run-publish-dryrun" class="btn primary" type="button">运行工坊预检 (Dry-Run)</button>
+            </div>
+            <div id="publish-dryrun-result" aria-live="polite"></div>
+          </div>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -1999,7 +2202,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     </div>
   </div>
 
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
   <script nonce="__STUDIO_NONCE__">
   (function () {
@@ -2023,6 +2226,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       pendingInstallPayload: null,
       lastDraftDir: null,
       lastModDir: null,
+      lastBricksDraft: null,
+      bricks: [],
+      selectedBricks: new Set(),
+      activeBrickDomain: "all",
       presets: [],
       profiles: []
     };
@@ -2074,22 +2281,46 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       }
     }
 
-    // Tab switching
-    document.querySelectorAll(".tab-btn").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        const tab = btn.dataset.tab;
-        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.toggle("active", b === btn));
-        document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + tab));
-        if (tab === "mods" && state.mods.length === 0) refreshMods();
-        if (tab === "prompt" && !state.promptData) loadPrompt();
-        if (tab === "models") loadLlmSettings();
+    // Tab switching with ARIA + keyboard navigation
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+    function activateTab(btn, focusBtn) {
+      const tab = btn.dataset.tab;
+      for (const b of tabButtons) {
+        const selected = b === btn;
+        b.classList.toggle("active", selected);
+        b.setAttribute("aria-selected", selected ? "true" : "false");
+        b.tabIndex = selected ? 0 : -1;
+      }
+      document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab-" + tab));
+      if (typeof btn.scrollIntoView === "function") {
+        btn.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+      if (focusBtn) btn.focus();
+      if (tab === "mods" && state.mods.length === 0) refreshMods();
+      if (tab === "prompt" && !state.promptData) loadPrompt();
+      if (tab === "models") loadLlmSettings();
+      if (tab === "bricks") loadBricksTab();
+    }
+    tabButtons.forEach((btn, idx) => {
+      btn.tabIndex = idx === 0 ? 0 : -1;
+      btn.addEventListener("click", () => activateTab(btn, false));
+      btn.addEventListener("keydown", (ev) => {
+        let nextIdx = -1;
+        if (ev.key === "ArrowRight") nextIdx = (idx + 1) % tabButtons.length;
+        else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
+        else if (ev.key === "Home") nextIdx = 0;
+        else if (ev.key === "End") nextIdx = tabButtons.length - 1;
+        if (nextIdx >= 0) {
+          ev.preventDefault();
+          activateTab(tabButtons[nextIdx], true);
+        }
       });
     });
 
     function renderStatus() {
       const s = state.status;
       if (!s) return;
-      $("status-version").textContent = "Studio v3.5";
+      $("status-version").textContent = "Studio v4.0" + (s.bricks_count ? " · " + s.bricks_count + " 积木" : "");
       const pyEl = $("status-py");
       pyEl.textContent = "Python " + s.python_version;
       pyEl.className = "pill ok";
@@ -2947,8 +3178,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
             state.selectedModKey = m.mod_key;
             $("selected-mod-title").textContent = m.display_name + " (" + m.dir_name + ")";
             $("btn-run-lint").disabled = false;
+            $("btn-run-client-test-mod").disabled = false;
             $("btn-load-remix").disabled = false;
             $("lint-section").classList.add("hidden");
+            $("mod-client-test-section").classList.add("hidden");
             $("remix-section").classList.add("hidden");
             $("mod-work-status").classList.add("hidden");
             document.querySelectorAll(".mod-item").forEach((el) => el.classList.remove("active"));
@@ -3038,6 +3271,68 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       } catch (err) {
         st.className = "banner err";
         st.textContent = err.message || "体检失败";
+      }
+    });
+
+    function renderClientTestReport(container, data) {
+      container.replaceChildren();
+      const rep = (data && data.report) || {};
+      const status = String(rep.status || "UNKNOWN").toUpperCase();
+      const head = document.createElement("div");
+      head.className = "row";
+      head.style.marginBottom = "10px";
+      const stPill = radarText("span", "状态：" + status, "pill " + (status === "PASS" ? "ok" : "warn"));
+      head.appendChild(stPill);
+      head.appendChild(radarText("span", "语言：" + String(rep.locale || "zh"), "pill"));
+      const phases = rep.phases || {};
+      for (const phaseName of ["modinfo", "modmain", "lifecycle"]) {
+        if (phases[phaseName]) {
+          head.appendChild(radarText("span", phaseName + ": " + phases[phaseName], "pill " + (phases[phaseName] === "PASS" ? "ok" : "warn")));
+        }
+      }
+      if (rep.client_smoke) {
+        head.appendChild(radarText("span", "client_smoke: " + rep.client_smoke, "pill " + (rep.client_smoke === "PASS" ? "ok" : "warn")));
+      }
+      if (typeof rep.active_key_handlers_after_cleanup === "number") {
+        head.appendChild(radarText("span", "清理后残留热键：" + rep.active_key_handlers_after_cleanup, "pill " + (rep.active_key_handlers_after_cleanup === 0 ? "ok" : "warn")));
+      }
+      container.appendChild(head);
+
+      if (rep.reason) {
+        container.appendChild(radarText("div", "说明：" + rep.reason, "banner warn"));
+      }
+      if (rep.modinfo && rep.modinfo.name) {
+        const mi = rep.modinfo;
+        container.appendChild(radarText(
+          "div",
+          "modinfo 解析：" + mi.name + " · v" + (mi.version || "?") + " · client_only=" + String(Boolean(mi.client_only_mod)) + " · api_version=" + String(mi.api_version ?? "?"),
+          "banner"
+        ));
+      }
+      if (Array.isArray(rep.checks) && rep.checks.length) {
+        container.appendChild(radarText("div", "已通过检查项：" + rep.checks.join(" · "), "banner ok"));
+      }
+      if (Array.isArray(rep.errors) && rep.errors.length) {
+        for (const errLine of rep.errors) {
+          container.appendChild(radarText("div", String(errLine), "banner err"));
+        }
+      }
+    }
+
+    $("btn-run-client-test-mod").addEventListener("click", async () => {
+      if (!state.selectedModKey) return;
+      const st = $("mod-work-status");
+      st.className = "banner";
+      st.textContent = "正在运行纯客户端 Lua 5.1 行为回归...";
+      st.classList.remove("hidden");
+      try {
+        const res = await api("POST", "/api/client-test", { mod_key: state.selectedModKey, locale: "zh" });
+        st.classList.add("hidden");
+        $("mod-client-test-section").classList.remove("hidden");
+        renderClientTestReport($("mod-client-test-output"), res);
+      } catch (err) {
+        st.className = "banner err";
+        st.textContent = err.message || "纯客户端实测失败";
       }
     });
 
@@ -3186,6 +3481,335 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       renderStatus();
     }
 
+    // TAB 6: v4.0 Bricks Composer, Client Test & Publish Dry-Run
+    function updateBrickSelectedCounter() {
+      const total = state.bricks.length || 20;
+      $("brick-selected-count").textContent = "已选 " + state.selectedBricks.size + " / " + total + " 块";
+    }
+
+    function renderBricksGrid() {
+      const grid = $("bricks-grid");
+      grid.replaceChildren();
+      const filter = state.activeBrickDomain;
+      const allowedDomains = filter === "all" ? null : new Set(filter.split(","));
+      for (const brick of state.bricks) {
+        if (allowedDomains && !allowedDomains.has(String(brick.domain || ""))) continue;
+        const checked = state.selectedBricks.has(brick.id);
+        const card = document.createElement("label");
+        card.className = "brick-card" + (checked ? " selected" : "");
+        const head = document.createElement("div");
+        head.className = "brick-head";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.className = "brick-check";
+        cb.value = brick.id;
+        cb.checked = checked;
+        cb.addEventListener("change", () => {
+          if (cb.checked) state.selectedBricks.add(brick.id);
+          else state.selectedBricks.delete(brick.id);
+          card.classList.toggle("selected", cb.checked);
+          updateBrickSelectedCounter();
+        });
+        head.append(cb, radarText("span", (brick.title_zh || brick.id) + " (" + brick.id + ")"));
+        const meta = document.createElement("div");
+        meta.className = "brick-meta";
+        meta.append(
+          radarText("span", String(brick.domain || "other"), "pill"),
+          radarText("span", String(brick.side || "any"), "pill " + (brick.side === "client_only" ? "ok" : ""))
+        );
+        if (Array.isArray(brick.requires) && brick.requires.length) {
+          meta.appendChild(radarText("span", "依赖：" + brick.requires.join(","), "pill warn"));
+        }
+        const desc = radarText("div", brick.summary_zh || brick.summary_en || "", "muted");
+        card.append(head, meta, desc);
+        grid.appendChild(card);
+      }
+      updateBrickSelectedCounter();
+    }
+
+    function populateV4Targets(preferValue) {
+      const selectors = [$("v4-target-select"), $("brick-existing-target")];
+      const options = [];
+      if (state.lastBricksDraft) {
+        options.push({ value: "dir:" + state.lastBricksDraft.out_dir, label: "[刚拼装草稿] " + state.lastBricksDraft.mod_name });
+      }
+      if (state.lastDraftDir) {
+        options.push({ value: "dir:" + state.lastDraftDir, label: "[Tab 1 最新草稿] " + state.lastDraftDir.split(/[\\/]/).pop() });
+      }
+      if (state.lastModDir && state.lastModDir !== state.lastDraftDir) {
+        options.push({ value: "dir:" + state.lastModDir, label: "[最新生成 Mod] " + state.lastModDir.split(/[\\/]/).pop() });
+      }
+      for (const m of state.mods || []) {
+        options.push({ value: "key:" + m.mod_key, label: "[本机 mods/] " + m.display_name + " (" + m.dir_name + ")" });
+      }
+      for (const sel of selectors) {
+        const prev = preferValue || sel.value;
+        sel.replaceChildren();
+        if (!options.length) {
+          const opt = document.createElement("option");
+          opt.value = "";
+          opt.textContent = "暂无可用目标（请先在上方合成草稿或刷新 mods/）";
+          sel.appendChild(opt);
+          continue;
+        }
+        for (const item of options) {
+          const opt = document.createElement("option");
+          opt.value = item.value;
+          opt.textContent = item.label;
+          sel.appendChild(opt);
+        }
+        if (prev && options.some((o) => o.value === prev)) {
+          sel.value = prev;
+        }
+      }
+    }
+
+    function parseTargetSelector(value) {
+      if (!value) return null;
+      if (value.startsWith("key:")) return { mod_key: value.slice(4) };
+      if (value.startsWith("dir:")) return { mod_dir: value.slice(4) };
+      return null;
+    }
+
+    async function loadBricksTab() {
+      const tplSel = $("brick-draft-template");
+      if (tplSel.options.length === 0 && state.templatesData && state.templatesData.templates) {
+        for (const t of state.templatesData.templates) {
+          const opt = document.createElement("option");
+          opt.value = t.id;
+          opt.textContent = t.zh + " (" + t.id + " · " + t.badge + ")";
+          tplSel.appendChild(opt);
+        }
+        if (Array.from(tplSel.options).some((o) => o.value === "client_hud")) {
+          tplSel.value = "client_hud";
+        }
+      }
+      if (state.bricks.length === 0) {
+        try {
+          const res = await api("GET", "/api/bricks");
+          state.bricks = res.bricks || [];
+          renderBricksGrid();
+        } catch (err) {
+          $("bricks-grid").replaceChildren(radarText("div", err.message || "加载积木仓失败", "banner err"));
+        }
+      } else {
+        renderBricksGrid();
+      }
+      if (state.mods.length === 0) {
+        await refreshMods();
+      }
+      populateV4Targets();
+    }
+
+    $("brick-domain-filters").addEventListener("click", (ev) => {
+      const chip = ev.target.closest("[data-domain]");
+      if (!chip) return;
+      state.activeBrickDomain = chip.dataset.domain || "all";
+      $("brick-domain-filters").querySelectorAll(".chip").forEach((c) => c.classList.toggle("active", c === chip));
+      renderBricksGrid();
+    });
+
+    $("btn-bricks-clear").addEventListener("click", () => {
+      state.selectedBricks.clear();
+      renderBricksGrid();
+    });
+
+    $("brick-target-mode").addEventListener("change", () => {
+      const isDraft = $("brick-target-mode").value === "draft";
+      $("brick-draft-tpl-wrap").classList.toggle("hidden", !isDraft);
+      $("brick-draft-id-wrap").classList.toggle("hidden", !isDraft);
+      $("brick-draft-name-wrap").classList.toggle("hidden", !isDraft);
+      $("brick-existing-wrap").classList.toggle("hidden", isDraft);
+    });
+
+    $("btn-brick-plan").addEventListener("click", async () => {
+      const prompt = $("brick-plan-input").value.trim();
+      const box = $("brick-plan-result");
+      if (!prompt) {
+        box.classList.remove("hidden");
+        box.replaceChildren(radarText("div", "请先输入一句话需求描述。", "banner warn"));
+        return;
+      }
+      const btn = $("btn-brick-plan");
+      btn.disabled = true;
+      box.classList.remove("hidden");
+      box.replaceChildren(radarText("div", "正在匹配推荐模板与积木...", "banner"));
+      try {
+        const res = await api("POST", "/api/bricks/plan", { prompt });
+        const plan = res.plan || {};
+        const recIds = plan.brick_ids || [];
+        if (recIds.length) {
+          state.selectedBricks = new Set(recIds);
+          renderBricksGrid();
+        }
+        const recTpl = plan.recommended_template || "client_hud";
+        const tplSel = $("brick-draft-template");
+        if (Array.from(tplSel.options).some((o) => o.value === recTpl)) {
+          tplSel.value = recTpl;
+        }
+        box.replaceChildren();
+        const row = document.createElement("div");
+        row.className = "row";
+        row.style.marginBottom = "8px";
+        row.append(
+          radarText("span", "推荐模板：" + recTpl, "pill ok"),
+          radarText("span", "自动勾选 " + recIds.length + " 块积木：" + (recIds.join("、") || "无直接命中"), "pill")
+        );
+        const copyBtn = radarText("button", "复制等价 CLI 命令", "btn sm");
+        copyBtn.type = "button";
+        copyBtn.addEventListener("click", () => copyText("python " + (plan.command || ""), "积木 CLI 命令"));
+        row.appendChild(copyBtn);
+        box.appendChild(row);
+        if (Array.isArray(plan.conflicts) && plan.conflicts.length) {
+          box.appendChild(radarText("div", "依赖冲突：" + JSON.stringify(plan.conflicts), "banner err"));
+        }
+      } catch (err) {
+        box.replaceChildren(radarText("div", err.message || "智能推荐失败", "banner err"));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    async function runBricksCompose(dryRun) {
+      const out = $("bricks-add-result");
+      const brick_ids = Array.from(state.selectedBricks);
+      if (!brick_ids.length) {
+        out.replaceChildren(radarText("div", "请先勾选至少 1 块积木（或使用上方「智能推荐积木」）。", "banner warn"));
+        return;
+      }
+      const mode = $("brick-target-mode").value;
+      const payload = { brick_ids, dry_run: dryRun, lint: !dryRun };
+      if (mode === "draft") {
+        payload.create_draft = true;
+        payload.template = $("brick-draft-template").value || "client_hud";
+        payload.mod_id = $("brick-draft-mod-id").value.trim() || "studio_bricks_demo";
+        payload.mod_name = $("brick-draft-mod-name").value.trim() || "积木拼装测试 Mod";
+      } else {
+        const targetObj = parseTargetSelector($("brick-existing-target").value);
+        if (!targetObj) {
+          out.replaceChildren(radarText("div", "请先选择一个已有草稿或本机 Mod。", "banner warn"));
+          return;
+        }
+        Object.assign(payload, targetObj);
+      }
+      const btnDry = $("btn-bricks-dryrun"), btnAdd = $("btn-bricks-add");
+      btnDry.disabled = true; btnAdd.disabled = true;
+      out.replaceChildren(radarText("div", dryRun ? "正在预演积木依赖与端别边界..." : "正在原子合成积木并运行严格 Lint...", "banner"));
+      try {
+        const res = await api("POST", "/api/bricks/add", payload);
+        out.replaceChildren();
+        const head = document.createElement("div");
+        head.className = "row";
+        head.style.marginBottom = "8px";
+        head.append(
+          radarText("span", dryRun ? "预演 PASS" : "合成成功", "pill ok"),
+          radarText("span", "已装积木：" + (res.installed_bricks || []).join(", "), "pill")
+        );
+        if (res.lint) {
+          const cnt = res.lint.counts || {};
+          head.appendChild(radarText(
+            "span",
+            "严格 Lint: " + (res.lint.ok ? "PASS" : "FAIL") + " (错 " + (cnt.error || 0) + " / 警 " + (cnt.warning || 0) + ")",
+            "pill " + (res.lint.ok ? "ok" : "warn")
+          ));
+        }
+        out.appendChild(head);
+        if (!dryRun && Array.isArray(res.files_written) && res.files_written.length) {
+          out.appendChild(radarText("div", "写入文件：" + res.files_written.join(" · "), "muted"));
+        }
+        if (!dryRun && res.out_dir) {
+          state.lastBricksDraft = { out_dir: res.out_dir, mod_name: res.mod_name || res.mod_id };
+          populateV4Targets("dir:" + res.out_dir);
+          showToast("积木草稿已就绪，可直接在下方跑客户端实测与工坊预检");
+        }
+      } catch (err) {
+        out.replaceChildren(radarText("div", err.message || "积木合成失败", "banner err"));
+      } finally {
+        btnDry.disabled = false; btnAdd.disabled = false;
+      }
+    }
+
+    $("btn-bricks-dryrun").addEventListener("click", () => runBricksCompose(true));
+    $("btn-bricks-add").addEventListener("click", () => runBricksCompose(false));
+    $("btn-v4-refresh-targets").addEventListener("click", async () => {
+      await refreshMods();
+      populateV4Targets();
+      showToast("已刷新待测 Mod 列表");
+    });
+
+    $("btn-run-client-test").addEventListener("click", async () => {
+      const targetObj = parseTargetSelector($("v4-target-select").value);
+      const out = $("client-test-result");
+      if (!targetObj) {
+        out.replaceChildren(radarText("div", "请先选择一个待测 Mod 或在上方合成草稿。", "banner warn"));
+        return;
+      }
+      const btn = $("btn-run-client-test");
+      btn.disabled = true;
+      out.replaceChildren(radarText("div", "正在运行纯客户端 Lua 5.1 行为回归...", "banner"));
+      try {
+        const res = await api("POST", "/api/client-test", { ...targetObj, locale: $("client-test-locale").value || "zh" });
+        renderClientTestReport(out, res);
+      } catch (err) {
+        out.replaceChildren(radarText("div", err.message || "纯客户端实测失败", "banner err"));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    $("btn-run-publish-dryrun").addEventListener("click", async () => {
+      const targetObj = parseTargetSelector($("v4-target-select").value);
+      const out = $("publish-dryrun-result");
+      if (!targetObj) {
+        out.replaceChildren(radarText("div", "请先选择一个待测 Mod 或在上方合成草稿。", "banner warn"));
+        return;
+      }
+      const btn = $("btn-run-publish-dryrun");
+      btn.disabled = true;
+      out.replaceChildren(radarText("div", "正在执行创意工坊前置门禁与安全预演...", "banner"));
+      try {
+        const res = await api("POST", "/api/publish/dry-run", {
+          ...targetObj,
+          visibility: $("publish-visibility").value || "hidden",
+          changenote: $("publish-changenote").value.trim(),
+          auto_preview: true
+        });
+        const pub = res.publish || {};
+        const pf = pub.preflight || {};
+        out.replaceChildren();
+        const head = document.createElement("div");
+        head.className = "row";
+        head.style.marginBottom = "8px";
+        head.append(
+          radarText("span", pub.ok ? "工坊预检 PASS" : "工坊预检发现阻塞项", "pill " + (pub.ok ? "ok" : "warn")),
+          radarText("span", "AppID " + String(pub.appid || "322330"), "pill"),
+          radarText("span", "ID: " + String(pub.publishedfileid || "0"), "pill"),
+          radarText("span", "运行时文件 " + (pub.files || []).length + " 个", "pill"),
+          radarText("span", "自动剔除 " + (pub.excluded_junk || []).length + " 项", "pill")
+        );
+        out.appendChild(head);
+        if (Array.isArray(pf.errors) && pf.errors.length) {
+          for (const e of pf.errors) out.appendChild(radarText("div", "阻塞：" + e, "banner err"));
+        }
+        if (Array.isArray(pub.files) && pub.files.length) {
+          out.appendChild(radarText("div", "拟上传运行时文件：" + pub.files.join(" · "), "banner ok"));
+        }
+        if (Array.isArray(pub.excluded_junk) && pub.excluded_junk.length) {
+          out.appendChild(radarText("div", "已自动剔除开发/测试/二进制项：" + pub.excluded_junk.join(" · "), "muted"));
+        }
+        if (Array.isArray(pub.command) && pub.command.length) {
+          const cmdStr = pub.command.join(" ");
+          const pre = radarText("pre", cmdStr, "code-box");
+          pre.style.marginTop = "8px";
+          out.appendChild(pre);
+        }
+      } catch (err) {
+        out.replaceChildren(radarText("div", err.message || "工坊预检失败", "banner err"));
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
     async function boot() {
       try {
         const [st, tpls] = await Promise.all([api("GET", "/api/status"), api("GET", "/api/templates")]);
@@ -3258,6 +3882,225 @@ def _resolve_pipeline_target(state: StudioState, value: Any) -> Path:
     if (target / "modinfo.lua").is_symlink() or not (target / "modinfo.lua").is_file():
         raise ApiError(422, "invalid_mod", "目标目录缺少有效 modinfo.lua")
     return target
+
+
+def _resolve_any_mod_target(state: StudioState, body: dict[str, Any]) -> Path:
+    if body.get("mod_key") is not None and str(body.get("mod_key")).strip():
+        return _resolve_mod_dir(state, body.get("mod_key"))
+    if body.get("mod_dir") is not None and str(body.get("mod_dir")).strip():
+        return _resolve_pipeline_target(state, body.get("mod_dir"))
+    raise ApiError(422, "validation_error", "必须提供 mod_key 或 mod_dir")
+
+
+def _safe_rel_path_list(root: Path, paths: list[Any]) -> list[str]:
+    base = root.resolve()
+    out: list[str] = []
+    for raw in paths:
+        try:
+            rel = Path(str(raw)).resolve().relative_to(base).as_posix()
+        except ValueError:
+            rel = Path(str(raw)).name
+        out.append(rel)
+    return out
+
+
+def _sanitize_abs_paths(value: Any) -> Any:
+    if isinstance(value, str):
+        return re.sub(
+            r"(?:[a-zA-Z]:[\\/][^\s\"'<>|]*|(?<![\\/])\\\\[^\\/\s]+[\\/][^\s\"'<>|]*)",
+            "[路径已过滤]",
+            value,
+        )
+    if isinstance(value, list):
+        return [_sanitize_abs_paths(item) for item in value]
+    if isinstance(value, dict):
+        return {k: _sanitize_abs_paths(v) for k, v in value.items()}
+    return value
+
+
+def _build_draft_spec_for_bricks(state: StudioState, body: dict[str, Any]) -> dict[str, Any]:
+    template = str(body.get("template") or "client_hud").strip()
+    if template not in dst_scaffold.VALID_TEMPLATES:
+        raise ApiError(422, "validation_error", f"不支持的模板：{template}")
+    tpl_payload = _build_templates_payload(state)
+    tpl_obj = next((t for t in tpl_payload["templates"] if t["id"] == template), None)
+    if tpl_obj is None:
+        raise ApiError(422, "validation_error", f"未找到模板元信息：{template}")
+    mod_id = str(body.get("mod_id") or "studio_bricks_mod").strip()
+    mod_name_zh = str(body.get("mod_name") or "积木拼装草稿").strip()[:80]
+    mod_name_en = str(body.get("mod_name_en") or mod_id.replace("_", " ").title()).strip()[:80]
+    spec: dict[str, Any] = {
+        "schema_version": 1,
+        "template": template,
+        "mod_id": mod_id,
+        "name": {"zh": mod_name_zh or "积木拼装草稿", "en": mod_name_en or "Studio Bricks Draft"},
+        "author": str(body.get("author") or "DST Mod Studio").strip()[:60],
+        "version": "1.0.0",
+        "description": {
+            "zh": str(body.get("description_zh") or body.get("description") or "由 DST Mod Studio v4.0 积木仓拼装生成").strip()[:240],
+            "en": str(body.get("description_en") or body.get("description") or "Composed with DST Mod Studio v4.0 Bricks").strip()[:240],
+        },
+        "asset_profile": tpl_obj["default_asset_profile"],
+        "options": dict(tpl_obj.get("default_options") or {}),
+    }
+    if tpl_obj.get("default_recipe") is not None:
+        spec["recipe"] = dict(tpl_obj["default_recipe"])
+    return spec
+
+
+def _handle_bricks_list() -> dict[str, Any]:
+    items = [dst_composer._public_brick(b) for b in dst_composer.load_bricks()]
+    return {"ok": True, "count": len(items), "bricks": items}
+
+
+def _handle_bricks_plan(body: dict[str, Any]) -> dict[str, Any]:
+    prompt = body.get("prompt")
+    if not isinstance(prompt, str) or not prompt.strip():
+        raise ApiError(422, "validation_error", "请输入中文或英文需求描述")
+    if len(prompt.strip()) > 2000:
+        raise ApiError(422, "validation_error", "需求描述不能超过 2000 个字符")
+    plan = dst_composer.plan_bricks(prompt.strip(), dst_composer.load_bricks())
+    return {"ok": True, "plan": plan}
+
+
+def _handle_bricks_add(state: StudioState, body: dict[str, Any]) -> dict[str, Any]:
+    brick_ids = body.get("brick_ids")
+    if (
+        not isinstance(brick_ids, list)
+        or not brick_ids
+        or len(brick_ids) > 20
+        or any(not isinstance(item, str) or not item.strip() for item in brick_ids)
+    ):
+        raise ApiError(422, "validation_error", "brick_ids 必须是 1 到 20 个非空积木 ID 列表")
+    clean_ids = [item.strip() for item in brick_ids]
+    dry_run = body.get("dry_run", False)
+    force = body.get("force", False)
+    lint = body.get("lint", True)
+    create_draft = body.get("create_draft", False)
+    if not all(isinstance(flag, bool) for flag in (dry_run, force, lint, create_draft)):
+        raise ApiError(422, "validation_error", "dry_run / force / lint / create_draft 必须为布尔值")
+
+    temp_root: Path | None = None
+    try:
+        if create_draft:
+            spec = _build_draft_spec_for_bricks(state, body)
+            norm_spec, files, binary, contract, _ = _prepare_mod_bundle(state, {"spec": spec})
+            if not contract["ok"]:
+                raise ApiError(422, "contract_failed", "草稿结构校验失败", details={"contract": contract})
+            if dry_run:
+                temp_root = Path(tempfile.mkdtemp(prefix="dst-bricks-dryrun-"))
+                target = temp_root / norm_spec["mod_id"]
+                _write_bundle_atomically(files, binary, target)
+            else:
+                draft_name = f"{norm_spec['mod_id']}_bricks_{_utc_stamp()}_{secrets.token_hex(3)}"
+                target = (state.output_root / draft_name).resolve()
+                if target.parent != state.output_root.resolve():
+                    raise ApiError(403, "forbidden_path", "草稿路径越界")
+                _write_bundle_atomically(files, binary, target)
+        else:
+            target = _resolve_any_mod_target(state, body)
+
+        try:
+            res = dst_composer.add_bricks(
+                target,
+                clean_ids,
+                force=force,
+                dry_run=dry_run,
+                lint=(lint and not dry_run),
+            )
+        except dst_composer.BrickError as exc:
+            if create_draft and not dry_run and target.exists():
+                shutil.rmtree(target, ignore_errors=True)
+            raise ApiError(422, "brick_error", str(exc)) from None
+
+        output_root = state.output_root.resolve()
+        in_output_root = target.resolve() == output_root or output_root in target.resolve().parents
+        out_dir = str(target.resolve()) if (not dry_run and in_output_root) else None
+        lint_info = res.get("lint")
+        if isinstance(lint_info, dict):
+            lint_info = dict(lint_info)
+            if "target" in lint_info:
+                lint_info["target"] = target.name
+            if "scripts_zip" in lint_info and lint_info["scripts_zip"]:
+                lint_info["scripts_zip"] = "scripts.zip"
+        return {
+            "ok": True,
+            "dry_run": dry_run,
+            "created_draft": create_draft and not dry_run,
+            "mod_name": target.name,
+            "mod_id": res.get("mod_id"),
+            "out_dir": out_dir,
+            "installed_bricks": res.get("installed_bricks", []),
+            "files_written": _safe_rel_path_list(target, res.get("files_written", [])),
+            "lint": lint_info,
+        }
+    finally:
+        if temp_root is not None:
+            shutil.rmtree(temp_root, ignore_errors=True)
+
+
+def _handle_client_test(state: StudioState, body: dict[str, Any]) -> dict[str, Any]:
+    target = _resolve_any_mod_target(state, body)
+    locale = body.get("locale", "zh")
+    if locale not in ("zh", "en"):
+        raise ApiError(422, "validation_error", "locale 必须为 zh 或 en")
+    report = dict(dst_client_harness.run_client_harness(target, locale=locale))
+    report["mod_dir"] = target.name
+    if isinstance(report.get("errors"), list):
+        report["errors"] = [_sanitize_abs_paths(item) for item in report["errors"]]
+    return {"ok": True, "mod_name": target.name, "report": report}
+
+
+def _handle_publish_dry_run(state: StudioState, body: dict[str, Any]) -> dict[str, Any]:
+    target = _resolve_any_mod_target(state, body)
+    visibility = body.get("visibility", "hidden")
+    if not isinstance(visibility, str) or visibility not in dst_workshop_publish.VISIBILITY:
+        raise ApiError(422, "validation_error", "visibility 必须为 hidden / friends / unlisted / public")
+    changenote = body.get("changenote", "")
+    if not isinstance(changenote, str) or len(changenote) > 1000:
+        raise ApiError(422, "validation_error", "changenote 必须是 1000 字以内的字符串")
+    auto_preview = body.get("auto_preview", True)
+    if not isinstance(auto_preview, bool):
+        raise ApiError(422, "validation_error", "auto_preview 必须为布尔值")
+
+    raw: dict[str, Any] = {}
+    try:
+        raw = dst_workshop_publish.publish(
+            target,
+            dry_run=True,
+            visibility=visibility,
+            changenote=changenote,
+            auto_preview=auto_preview,
+        )
+    finally:
+        staging_dir = raw.get("staging_dir")
+        if isinstance(staging_dir, str) and staging_dir:
+            shutil.rmtree(staging_dir, ignore_errors=True)
+
+    preflight = dict(raw.get("preflight") or {})
+    preflight["mod_dir"] = target.name
+    if preflight.get("preview"):
+        preflight["preview"] = Path(str(preflight["preview"])).name
+    for key in ("errors", "warnings", "info"):
+        if isinstance(preflight.get(key), list):
+            preflight[key] = [_sanitize_abs_paths(item) for item in preflight[key]]
+    command = [
+        "<staging>/workshop.vdf" if str(arg).endswith("workshop.vdf") else (
+            "steamcmd" if str(arg).lower().endswith(("steamcmd", "steamcmd.exe")) else str(arg)
+        )
+        for arg in (raw.get("command") or [])
+    ]
+    sanitized = {
+        "ok": bool(raw.get("ok", False)),
+        "appid": dst_workshop_publish.APP_ID,
+        "publishedfileid": raw.get("publishedfileid", "0"),
+        "visibility": raw.get("visibility", visibility),
+        "files": list(raw.get("files") or []),
+        "excluded_junk": list(preflight.get("excluded_junk") or []),
+        "command": command,
+        "preflight": preflight,
+    }
+    return {"ok": True, "dry_run": True, "mod_name": target.name, "publish": sanitized}
 
 
 def _handle_pipeline_post(state: StudioState, path: str, body: dict[str, Any]) -> dict[str, Any]:
@@ -3617,6 +4460,9 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 if path == "/api/templates":
                     self._write_json(200, _build_templates_payload(state))
                     return
+                if path == "/api/bricks":
+                    self._write_json(200, _handle_bricks_list())
+                    return
                 if path == "/api/mods":
                     game_home, mods = _enumerate_local_mods(state)
                     self._write_json(
@@ -3637,6 +4483,22 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
                 if path in {"/api/llm/profiles", "/api/llm/profiles/delete", "/api/llm/ping", "/api/slot-agent", "/api/test-server", "/api/package", "/api/conflict-radar"}:
                     body = self._read_json_body(MAX_JSON_BYTES)
                     self._write_json(200, _handle_pipeline_post(state, path, body))
+                    return
+                if path == "/api/bricks/plan":
+                    body = self._read_json_body(MAX_JSON_BYTES)
+                    self._write_json(200, _handle_bricks_plan(body))
+                    return
+                if path == "/api/bricks/add":
+                    body = self._read_json_body(MAX_JSON_BYTES)
+                    self._write_json(200, _handle_bricks_add(state, body))
+                    return
+                if path == "/api/client-test":
+                    body = self._read_json_body(MAX_JSON_BYTES)
+                    self._write_json(200, _handle_client_test(state, body))
+                    return
+                if path == "/api/publish/dry-run":
+                    body = self._read_json_body(MAX_JSON_BYTES)
+                    self._write_json(200, _handle_publish_dry_run(state, body))
                     return
                 if path == "/api/settings/game-home":
                     body = self._read_json_body(MAX_JSON_BYTES)

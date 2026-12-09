@@ -98,7 +98,7 @@ python dst.py bench --mock --markdown
 | `scripts/dst_client_harness.py` | 基于 `lupa.lua51` 的纯客户端 Mod 裸沙箱与 HUD/快捷键生命周期回归引擎 |
 | `scripts/dst_workshop_publish.py` | Steam Workshop（AppID `322330`）前置门禁、干净暂存、`workshop.vdf` 生成与安全推送 |
 | `scripts/dst_native.py` | 纯标准库 PE64 只读剖析、跨编译器 x64 DLL 构建与独立进程 `LoadLibraryW` 验证 |
-| `scripts/dst_studio_web.py` | 本地可视化 Web Studio（含 64×64 物品栏预检与冲突雷达面板） |
+| `scripts/dst_studio_web.py` | 本地可视化 Web Studio v4.0（64×64 物品栏预检、冲突雷达、Tab 6 20 积木拼装 / 纯客户端实测 / 工坊安全预检） |
 | `scripts/dst_lint.py` / `scripts/dst_asset_audit.py` | Lua 5.1 静态语法、联机同步规则与贴图/Atlas/SCML 资源审计 |
 | `scripts/dst_graph.py` / `scripts/dst_snapshot.py` | 本地只读 `scripts.zip` SQLite + FTS5 源码图谱与跨版本 API Diff |
 | `scripts/dst_doctor.py` / `scripts/dst_slot_agent.py` | 崩溃诊断、受限槽位 3 轮静态/2 轮运行时自愈与原子回滚 |

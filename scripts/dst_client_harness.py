@@ -138,9 +138,21 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 end
                 function obj:OnUpdate(dt) self.ticks=(self.ticks or 0)+1 end
                 function obj:SetPosition(...) self.position={...} end
+                function obj:GetPosition() local p=self.position or {0,0,0}; return {x=p[1] or 0, y=p[2] or 0, z=p[3] or 0, Get=function(s) return s.x, s.y, s.z end} end
                 function obj:SetScale(...) self.scale={...} end
+                function obj:SetSize(...) end
+                function obj:SetTint(...) end
+                function obj:SetColour(...) end
+                function obj:SetString(...) end
+                function obj:SetClickable(...) end
+                function obj:SetScissor(...) end
+                function obj:SetTooltip(...) end
+                function obj:SetHAlign(...) end
+                function obj:SetRegionSize(...) end
                 function obj:SetHAnchor(...) end
                 function obj:SetVAnchor(...) end
+                function obj:StartUpdating() self.updating=true end
+                function obj:StopUpdating() self.updating=false end
                 function obj:Start() self.active=true end
                 function obj:OnBecomeActive() self.active=true; self.calls.OnBecomeActive=(self.calls.OnBecomeActive or 0)+1 end
                 function obj:OnDestroy() self.active=false; self.calls.OnDestroy=(self.calls.OnDestroy or 0)+1 end
@@ -193,16 +205,26 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
             end
             local env = {
                 print=function(...) end,
-                assert=assert, error=error, ipairs=ipairs, pairs=pairs, pcall=pcall,
-                rawget=rawget, rawset=rawset,
+                assert=assert, error=error, ipairs=ipairs, pairs=pairs, pcall=pcall, next=next,
+                rawget=rawget, rawset=rawset, rawequal=rawequal,
+                getmetatable=getmetatable, setmetatable=setmetatable,
                 select=select, tonumber=tonumber, tostring=tostring, type=type, unpack=unpack,
                 xpcall=xpcall, math=math, string=string, table=table, coroutine=coroutine,
                 GLOBAL=false, TheWorld={ismastersim=false},
                 STRINGS={NAMES={}, RECIPE_DESC={}, CHARACTERS={GENERIC={DESCRIBE={}}}},
-                TUNING={}, BODYTEXTFONT='bodyfont', DEFAULTFONT='defaultfont',
+                TUNING={}, BODYTEXTFONT='bodyfont', DEFAULTFONT='defaultfont', NUMBERFONT='stint-ucr',
+                EQUIPSLOTS={HANDS='hands', HEAD='head', BODY='body', BEARD='beard'},
+                ACTIONS={},
+                TECH={NONE={}, SCIENCE_ONE={}, SCIENCE_TWO={}, MAGIC_TWO={}, MAGIC_THREE={}},
+                RECIPETABS={}, FOODTYPE={GENERIC='GENERIC', VEGGIE='VEGGIE', MEAT='MEAT', GOODIES='GOODIES'},
+                FRAMES=1/30, ANCHOR_MIDDLE=0, ANCHOR_LEFT=1, ANCHOR_RIGHT=2, ANCHOR_TOP=1, ANCHOR_BOTTOM=2,
+                SCALEMODE_NONE=0, SCALEMODE_FILLSCREEN=1, SCALEMODE_PROPORTIONAL=2, SCALEMODE_FIXEDPROPORTIONAL=3, SCALEMODE_FIXEDSCREEN_NONDYNAMIC=4,
+                GetTime=function() return 0 end, GetStaticTime=function() return 0 end, InGamePlay=function() return true end,
+                TheNet={GetIsServer=function() return false end, GetIsClient=function() return true end, IsDedicated=function() return false end},
+                TheCamera={ZoomIn=function() end, ZoomOut=function() end, Update=function() end},
                 Vector3=function(x, y, z) return {x=x or 0, y=y or 0, z=z or 0, Get=function(s) return s.x, s.y, s.z end} end,
                 Asset=function(t, p) return {t, p} end,
-                TheInput={}, KEY_F1=282, KEY_F2=283, KEY_F8=289, KEY_F9=290, KEY_M=109, KEY_T=true, KEY_R=false,
+                TheInput={}, KEY_TAB=9, KEY_B=98, KEY_H=104, KEY_M=109, KEY_F1=282, KEY_F2=283, KEY_F3=284, KEY_F4=285, KEY_F5=286, KEY_F6=287, KEY_F7=288, KEY_F8=289, KEY_F9=290, KEY_F10=291, KEY_F11=292, KEY_F12=293, KEY_T=true, KEY_R=false,
                 MODROOT='.', modname='client_harness_test',
                 GetModConfigData=function(name) return __harness_config[name] end,
                 AddClassPostConstruct=function(name, fn) record('class', name, fn) end,
@@ -279,6 +301,12 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
             env.__harness_config=__harness_config
             env.__harness_new_object=__harness_new_object
             env.TheInput=env.TheInput
+            env.ThePlayer.IsValid=function() return true end
+            env.ThePlayer.GetDisplayName=function() return 'Wilson' end
+            env.ThePlayer.GetPosition=function() return env.Vector3(0, 0, 0) end
+            env.ThePlayer.HasTag=function() return false end
+            env.ThePlayer.Transform={GetWorldPosition=function() return 0, 0, 0 end, GetRotation=function() return 0 end, SetPosition=function() end}
+            env.ThePlayer.replica={}
             env.ThePlayer.HUD=__harness_new_object('HUD')
             env.ThePlayer.HUD.IsChatInputScreenOpen=function(self) return self.chat_open or false end
             env.ThePlayer.HUD.IsConsoleScreenOpen=function(self) return false end
@@ -366,7 +394,22 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 return W
             end)()
         """)
+        def _lua_json_encode(val: Any) -> str:
+            return json.dumps(_json_safe(val), ensure_ascii=False)
+
+        def _lua_json_decode(raw: Any) -> Any:
+            return _as_lua_table(runtime, json.loads(str(raw)))
+
+        builtin_json = runtime.table(encode=_lua_json_encode, decode=_lua_json_decode)
+        builtin_containers = runtime.table(params=runtime.table(), MAXITEMSLOTS=0)
+        env["Widget"] = builtin_widget
+        env["Image"] = builtin_widget
+        env["Text"] = builtin_widget
+        env["AnimButton"] = builtin_widget
+        env["Screen"] = builtin_widget
         builtin_modules = {
+            "json": builtin_json,
+            "containers": builtin_containers,
             "widgets/widget": builtin_widget,
             "widgets/image": builtin_widget,
             "widgets/text": builtin_widget,
