@@ -1,0 +1,18 @@
+---
+description: Universal Don't Starve Together (DST) modding rules, source graph lookup, and multiplayer QA workflow
+globs:
+  - "**/modinfo.lua"
+  - "**/modmain.lua"
+  - "**/modworldgenmain.lua"
+  - "**/scripts/**/*.lua"
+alwaysApply: false
+---
+
+# DST Mod Studio (Cursor Rule)
+
+When working on Don't Starve Together (DST) mods:
+1. Never edit vanilla game files. Verify APIs against local `scripts.zip` using `python scripts/dst_graph.py`.
+2. Route your task via `SKILL-CATALOG.md` and read only the 1–2 relevant `skills/<name>/SKILL.md` files.
+3. Always enforce `TheWorld.ismastersim` guards, `__STRICT`-safe global access (`rawget(_G, ...)`), and symmetrical `OnSave`/`OnLoadPostPass` persistence.
+4. Run `python scripts/dst_lint.py <MOD_DIR>` before concluding any Lua change.
+5. Only implement original mod-owned content; never spoof official skin entitlements or bypass restricted vanilla assets.

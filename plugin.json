@@ -1,0 +1,11 @@
+{
+  "name": "dst-mod-studio",
+  "displayName": "DST Mod Studio",
+  "version": "1.0.0",
+  "description": "Universal Don't Starve Together (DST) modding suite: SQLite/FTS5 vanilla source graph, Lua/multiplayer sync linter, cross-version API diff, headless server QA runner, asset/SCML auditor, and 10 high-density domain skills covering all 48 DST modding topics.",
+  "suggestedPrompts": [
+    "构建本机 DST 源码关系图谱，并查一下 health 组件和 replica 的联机同步契约",
+    "用 dst-mod-studio 创建一个带自定义远程攻击动作和联机同步的原创武器 Mod",
+    "对我的 DST Mod 目录跑一遍 Lua 静态检查、联机同步审计和无头专服加载测试"
+  ]
+}
