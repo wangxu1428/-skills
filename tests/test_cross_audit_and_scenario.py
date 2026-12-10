@@ -1,8 +1,9 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import contextlib
 import io
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -317,7 +318,17 @@ class _FakeProcess:
         return 0
 
 
+class _InlineThread:
+    def __init__(self, target, **_kwargs): self.target = target
+    def start(self): self.target()
+    def join(self, timeout=None): pass
+
+
 class ScenarioRunnerTests(unittest.TestCase):
+    def setUp(self):
+        discovery = patch.object(dst_test_runner, "discover_dedicated_server", return_value=(None, None, "none"))
+        discovery.start(); self.addCleanup(discovery.stop)
+
     def _mod(self, root: Path, scenario: str = SCENARIO_LUA) -> Path:
         return _make_mod(root, {
             "modmain.lua": "PrefabFiles = {}\n",
@@ -377,6 +388,55 @@ class ScenarioRunnerTests(unittest.TestCase):
             missing = dst_scenario_runner.run_scenario(mod, Path(tmp) / "nope.lua", dry_run=True)
             self.assertEqual("FAIL", missing["status"])
 
+    def test_generated_merged_probe_smokes_before_scenario_with_global_safety(self):
+        lua = dst_scenario_runner.build_probe_lua(
+            SCENARIO_LUA, with_smoke=True, smoke_prefabs=["medal_sword", "medal_other"]
+        )
+        check = dst_lint.LuaSyntaxChecker().check(lua, "merged_probe.lua")
+        self.assertTrue(check.ok, check.error)
+        smoke_start = lua.index("local function __dst_run_smoke()")
+        scenario_start = lua.index('SCENARIO.step("spawn_sword"')
+        smoke_source = lua[smoke_start:scenario_start]
+        self.assertLess(smoke_start, scenario_start)
+        self.assertIn("GLOBAL.pcall(GLOBAL.SpawnPrefab, __dst_name)", smoke_source)
+        self.assertIn("GLOBAL.pcall(function()", smoke_source)
+        self.assertIn("__dst_ent:IsValid()", smoke_source)
+        self.assertIn("__dst_ent:Remove()", smoke_source)
+        self.assertIn('[DST_SMOKE_PREFAB] ok ', smoke_source)
+        self.assertIn('[DST_SMOKE_PREFAB] fail ', smoke_source)
+        self.assertIn('[DST_SMOKE_PASS]', smoke_source)
+        self.assertIn('[DST_SMOKE_FAIL]', smoke_source)
+        self.assertNotRegex(smoke_source, r"(?<![\w.])pcall\s*\(")
+        self.assertNotRegex(smoke_source, r"(?<![\w.])SpawnPrefab\s*\(")
+
+    def test_prefab_discovery_uses_declarations_manifest_and_content_pack(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mod = self._mod(Path(tmp))
+            _write(mod, "modmain.lua", 'PrefabFiles = { "fallback", "factory_pack_items" }\n')
+            _write(mod, "scripts/prefabs/declared.lua", (
+                'return { Prefab("declared_a", fn), Prefab("declared_b", fn) }\n'
+            ))
+            _write(mod, "scripts/prefabs/fallback.lua", "return {}\n")
+            _write(mod, "scripts/prefabs/factory_pack_items.lua", 'return Prefab("factory_item", fn)\n')
+            _write(mod, "content_pack.json", json.dumps({"items": [{"id": "content_item"}, {"id": "declared_a"}]}))
+            self.assertEqual(
+                ["declared_a", "declared_b", "fallback", "content_item"],
+                dst_scenario_runner._discover_mod_prefabs(mod),
+            )
+
+    def test_dry_run_smoke_only_has_launch_telemetry(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mod = self._mod(Path(tmp))
+            result = dst_scenario_runner.run_scenario(mod, with_smoke=True, dry_run=True)
+            self.assertEqual("DRY_RUN", result["status"])
+            self.assertTrue(result["syntax_ok"], result)
+            self.assertIsNone(result["scenario_path"])
+            self.assertEqual({"headless_server": 0, "steam_client": 0}, result["processes"])
+            self.assertGreaterEqual(result["wall_time_ms"], 0)
+            self.assertTrue(result["merged_smoke"])
+            self.assertTrue(result["smoke"]["enabled"])
+            self.assertFalse(result["smoke"]["executed"])
+
     def test_log_parser_pass_fail_and_steps(self):
         passed = dst_scenario_runner.parse_scenario_log(
             "[DST_SCENARIO_STEP] PASS spawn_sword\n[DST_SCENARIO_STEP] PASS spawn_sword\n"
@@ -402,34 +462,196 @@ class ScenarioRunnerTests(unittest.TestCase):
         timed = dst_scenario_runner.parse_scenario_log("[DST_SCENARIO_STEP] PASS a\n")
         self.assertEqual("UNKNOWN", dst_scenario_runner.evaluate_status(timed, lua_error=False, timed_out=True))
 
+    def test_merged_smoke_scenario_parser_and_status(self):
+        merged_pass = dst_scenario_runner.parse_scenario_log(
+            "[DST_SMOKE_PREFAB] ok medal_sword\n[DST_SMOKE_PASS]\n"
+            "[DST_SCENARIO_STEP] PASS gameplay\n[DST_SCENARIO_PASS]\n"
+        )
+        self.assertEqual(1, merged_pass["smoke_prefabs_ok"])
+        self.assertEqual(0, merged_pass["smoke_prefabs_failed"])
+        self.assertTrue(merged_pass["smoke_passed"])
+        self.assertEqual((1, 0), (merged_pass["steps_passed"], merged_pass["steps_failed"]))
+        self.assertEqual(
+            "PASS", dst_scenario_runner.evaluate_status(
+                merged_pass, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+
+        smoke_failed = dst_scenario_runner.parse_scenario_log(
+            "[DST_SMOKE_PREFAB] fail medal_sword\n[DST_SMOKE_FAIL] prefab spawn verification failed\n"
+            "[DST_SCENARIO_STEP] PASS gameplay\n[DST_SCENARIO_PASS]\n"
+        )
+        self.assertEqual(1, smoke_failed["smoke_prefabs_failed"])
+        self.assertFalse(smoke_failed["smoke_passed"])
+        self.assertTrue(smoke_failed["passed"])
+        self.assertEqual(
+            "FAIL", dst_scenario_runner.evaluate_status(
+                smoke_failed, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+
+        missing_smoke_pass = dst_scenario_runner.parse_scenario_log(
+            "[DST_SCENARIO_STEP] PASS gameplay\n[DST_SCENARIO_PASS]\n"
+        )
+        self.assertEqual(
+            "FAIL", dst_scenario_runner.evaluate_status(
+                missing_smoke_pass, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+
+    def test_smoke_only_log_passes_without_scenario_markers(self):
+        report = dst_scenario_runner.parse_scenario_log(
+            "[DST_SMOKE_PREFAB] ok medal_sword\n[DST_SMOKE_PASS]\n", scenario_enabled=False
+        )
+        self.assertEqual(0, report["steps_passed"])
+        self.assertEqual(0, report["steps_failed"])
+        self.assertEqual(
+            "PASS", dst_scenario_runner.evaluate_status(
+                report, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+        empty_targets = dst_scenario_runner.parse_scenario_log(
+            "[DST_SMOKE_PASS]\n", scenario_enabled=False, expected_smoke_prefabs=[]
+        )
+        self.assertTrue(empty_targets["smoke_no_targets"])
+        self.assertFalse(empty_targets["smoke_passed"])
+        self.assertEqual(
+            "UNKNOWN", dst_scenario_runner.evaluate_status(
+                empty_targets, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+
+        missing_prefab_marker = dst_scenario_runner.parse_scenario_log(
+            "[DST_SMOKE_PASS]\n", scenario_enabled=False, expected_smoke_prefabs=["medal_sword"]
+        )
+        self.assertEqual(["medal_sword"], missing_prefab_marker["smoke_prefabs_missing"])
+        self.assertFalse(missing_prefab_marker["smoke_no_targets"])
+        self.assertEqual(
+            "UNKNOWN", dst_scenario_runner.evaluate_status(
+                missing_prefab_marker, lua_error=False, timed_out=False, with_smoke=True
+            )
+        )
+
     def test_missing_server_binary_returns_unknown(self):
         with tempfile.TemporaryDirectory() as tmp:
             mod = self._mod(Path(tmp))
             before_tmp = self._temp_residue()
             with patch.object(dst_test_runner, "discover_dedicated_server", return_value=(None, None, "none")):
                 result = dst_scenario_runner.run_scenario(mod)
+                smoke_result = dst_scenario_runner.run_scenario(mod, with_smoke=True)
             self.assertEqual("UNKNOWN", result["status"])
             self.assertFalse(result["ok"])
+            self.assertEqual({"headless_server": 0, "steam_client": 0}, result["processes"])
+            self.assertEqual("UNKNOWN", smoke_result["status"])
+            self.assertFalse(smoke_result["ok"])
+            self.assertTrue(smoke_result["merged_smoke"])
+            self.assertEqual({"headless_server": 0, "steam_client": 0}, smoke_result["processes"])
             self.assertEqual(before_tmp, self._temp_residue())
 
-    def _live(self, output: str):
+    def test_udp_port_lease_randomizes_prunes_and_releases(self):
+        import dst_envelope
+        with tempfile.TemporaryDirectory() as tmp:
+            lease_file = Path(tmp) / "udp_port_leases.json"
+            lease_file.write_text(json.dumps({"10999": {"pid": 987654, "expires_at": 1}}), encoding="utf-8")
+
+            class FakeSocket:
+                def __enter__(self): return self
+                def __exit__(self, *_args): return None
+                def bind(self, _address): pass
+
+            allocated = []
+            with patch.object(dst_test_runner, "_udp_lease_path", return_value=lease_file), \
+                    patch.object(dst_envelope.random, "randrange", return_value=100), \
+                    patch.object(dst_envelope.socket, "socket", return_value=FakeSocket()), \
+                    patch.object(dst_envelope, "is_pid_alive", side_effect=lambda pid: pid == os.getpid()):
+                port = dst_test_runner._pick_free_udp_port(10999, lease_sink=allocated)
+                self.assertEqual(11099, port)
+                self.assertEqual([11099], allocated)
+                records = json.loads(lease_file.read_text(encoding="utf-8"))
+                self.assertEqual(["11099"], list(records.keys()))
+                dst_test_runner.release_udp_ports(allocated)
+                self.assertEqual({}, json.loads(lease_file.read_text(encoding="utf-8")))
+
+    def test_dedicated_dry_run_reports_process_and_wall_time_and_releases_ports(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp); mod = self._mod(root); home, binary = self._fake_home(root)
+            lease_file = root / "udp_port_leases.json"
+            with patch.object(dst_test_runner, "_udp_lease_path", return_value=lease_file), \
+                    patch.object(dst_test_runner, "discover_dedicated_server", return_value=(binary, home, "test")):
+                result = dst_test_runner.run_dedicated_test(mod, game_home=home, dry_run=True)
+            self.assertEqual({"headless_server": 0, "steam_client": 0}, result["processes"])
+            self.assertGreaterEqual(result["wall_time_ms"], 0)
+            self.assertEqual({}, json.loads(lease_file.read_text(encoding="utf-8")) if lease_file.exists() else {})
+
+    def _live(
+        self, output: str, *, with_smoke: bool = False, smoke_only: bool = False, discover_prefabs: bool = True
+    ):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             mod = self._mod(root)
+            if with_smoke and discover_prefabs:
+                _write(mod, "modmain.lua", 'PrefabFiles = { "medal_sword" }\n')
+                _write(mod, "scripts/prefabs/medal_sword.lua", 'return Prefab("medal_sword", fn)\n')
             home, binary = self._fake_home(root)
             _FakeProcess.output = output
             before = {p.relative_to(mod): p.read_bytes() for p in mod.rglob("*") if p.is_file()}
+            scenario_path = None if not with_smoke or smoke_only else mod / "tests/server_scenario.lua"
+            before_tmp = self._temp_residue()
             with patch.object(dst_test_runner, "discover_dedicated_server", return_value=(binary, home, "test")), \
-                    patch.object(dst_test_runner.subprocess, "Popen", _FakeProcess):
-                result = dst_scenario_runner.run_scenario(mod, game_home=home, timeout=5)
+                    patch.object(dst_test_runner.subprocess, "Popen", _FakeProcess), \
+                    patch.object(dst_scenario_runner.threading, "Thread", _InlineThread):
+                result = dst_scenario_runner.run_scenario(
+                    mod, scenario_path, game_home=home, timeout=5, with_smoke=with_smoke
+                )
             self.assertEqual([], list((home / "mods").glob("__dst_qa_*")))
+            self.assertEqual(before_tmp, self._temp_residue())
             self.assertEqual(before, {p.relative_to(mod): p.read_bytes() for p in mod.rglob("*") if p.is_file()})
             return result
 
     def test_live_pass_with_fake_server_cleans_staged_mods(self):
-        result = self._live("[DST_SCENARIO_STEP] PASS spawn_sword\n[DST_SCENARIO_PASS]\n")
+        result = self._live(
+            "[DST_SMOKE_PREFAB] ok injected\n[DST_SMOKE_PASS]\n"
+            "[DST_SCENARIO_STEP] PASS spawn_sword\n[DST_SCENARIO_PASS]\n"
+        )
         self.assertEqual("PASS", result["status"], result)
         self.assertTrue(result["ok"])
+        self.assertEqual({"headless_server": 1, "steam_client": 0}, result["processes"])
+        self.assertFalse(result["smoke"]["enabled"])
+        self.assertFalse(result["smoke"]["executed"])
+        self.assertIsNone(result["smoke"]["no_targets"])
+        self.assertIsNone(result["smoke"]["passed"])
+        self.assertEqual([], result["smoke"]["prefabs"])
+
+    def test_live_merged_smoke_and_scenario_uses_one_server_process(self):
+        with patch.object(dst_test_runner, "release_udp_ports", wraps=dst_test_runner.release_udp_ports) as release:
+            result = self._live(
+                "[DST_SMOKE_PREFAB] ok medal_sword\n[DST_SMOKE_PASS]\n"
+                "[DST_SCENARIO_STEP] PASS spawn_sword\n[DST_SCENARIO_PASS]\n",
+                with_smoke=True,
+            )
+        self.assertEqual("PASS", result["status"], result)
+        self.assertTrue(result["merged_smoke"])
+        self.assertEqual({"headless_server": 1, "steam_client": 0}, result["processes"])
+        self.assertGreaterEqual(result["wall_time_ms"], 0)
+        release.assert_called_once()
+        self.assertEqual(3, len(release.call_args.args[0]))
+        self.assertTrue(result["smoke"]["passed"])
+        self.assertEqual(1, result["smoke"]["prefabs_ok"])
+
+    def test_live_smoke_telemetry_requires_observed_markers(self):
+        missing_output = self._live("server starting\n", with_smoke=True, smoke_only=True)
+        self.assertEqual("FAIL", missing_output["status"])
+        self.assertIsNone(missing_output["smoke"]["executed"])
+        self.assertIsNone(missing_output["smoke"]["no_targets"])
+        self.assertIsNone(missing_output["smoke"]["passed"])
+
+        empty_output = self._live(
+            "[DST_SMOKE_PASS]\n", with_smoke=True, smoke_only=True, discover_prefabs=False
+        )
+        self.assertEqual("UNKNOWN", empty_output["status"])
+        self.assertTrue(empty_output["smoke"]["executed"])
+        self.assertTrue(empty_output["smoke"]["no_targets"])
+        self.assertFalse(empty_output["smoke"]["passed"])
 
     def test_live_fail_invokes_doctor(self):
         result = self._live(
@@ -444,12 +666,23 @@ class ScenarioRunnerTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             mod = self._mod(Path(tmp))
             buf = io.StringIO()
-            with contextlib.redirect_stdout(buf):
-                code = dst_scenario_runner.main([str(mod), "--dry-run", "--json"])
+            with patch.object(dst_test_runner, "discover_dedicated_server", return_value=(None, None, "none")):
+                with contextlib.redirect_stdout(buf):
+                    code = dst_scenario_runner.main([str(mod), "--dry-run", "--json"])
             self.assertEqual(0, code)
             data = json.loads(buf.getvalue())
             self.assertEqual("DRY_RUN", data["status"])
             self.assertTrue(data["syntax_ok"])
+
+            smoke_buf = io.StringIO()
+            with patch.object(dst_test_runner, "discover_dedicated_server", return_value=(None, None, "none")):
+                with contextlib.redirect_stdout(smoke_buf):
+                    smoke_code = dst_scenario_runner.main([str(mod), "--dry-run", "--json", "--with-smoke"])
+            self.assertEqual(0, smoke_code)
+            smoke_data = json.loads(smoke_buf.getvalue())
+            self.assertEqual("DRY_RUN", smoke_data["status"])
+            self.assertIsNone(smoke_data["scenario_path"])
+            self.assertTrue(smoke_data["merged_smoke"])
 
 
 if __name__ == "__main__":

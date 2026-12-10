@@ -10,5 +10,9 @@ venv/
 dist/
 build/
 tmp/
+runs/*_telemetry/
+.dst_studio_runs/
+*.lock
+!runs/wave1_5_baseline.json
 .DS_Store
 Thumbs.db

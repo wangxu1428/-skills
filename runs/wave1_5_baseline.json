@@ -1,0 +1,90 @@
+{
+  "schema_version": 1,
+  "wave": "1.5",
+  "generated_at": "2026-12-10T20:06:37+0800",
+  "static_compression_benchmark": {
+    "status": "MEASURED",
+    "fixtures": [
+      {
+        "fixture_id": "fixture_1_global_mastersim",
+        "label": "Strict GLOBAL + ismastersim + semantic review errors",
+        "findings_total": 25,
+        "findings_returned": 10,
+        "raw_log_bytes": 11893,
+        "envelope_bytes": 5308,
+        "compression_ratio": 2.24,
+        "wall_time_ms": 343,
+        "run_id": "run_20261210_200444_a8f304"
+      },
+      {
+        "fixture_id": "fixture_2_cross_audit",
+        "label": "Cross-audit unregistered prefabs & missing recipe/atlas refs",
+        "findings_total": 17,
+        "findings_returned": 10,
+        "raw_log_bytes": 7818,
+        "envelope_bytes": 4311,
+        "compression_ratio": 1.81,
+        "wall_time_ms": 327,
+        "run_id": "run_20261210_200444_2f461f"
+      },
+      {
+        "fixture_id": "fixture_3_asset_atlas",
+        "label": "Missing asset files, broken atlas XML, and SCML errors",
+        "findings_total": 24,
+        "findings_returned": 10,
+        "raw_log_bytes": 10003,
+        "envelope_bytes": 3356,
+        "compression_ratio": 2.98,
+        "wall_time_ms": 312,
+        "run_id": "run_20261210_200445_bf9276"
+      }
+    ],
+    "aggregate": {
+      "total_raw_log_bytes": 29714,
+      "total_envelope_bytes": 12975,
+      "aggregate_compression_ratio": 2.29
+    }
+  },
+  "dedicated_server_benchmark": {
+    "status": "MEASURED",
+    "server_binary": "D:\\steam\\steamapps\\common\\Don't Starve Together\\bin64\\dontstarve_dedicated_server_nullrenderer_x64.exe",
+    "discovery_method": "dst_locator",
+    "benchmark_mod": "C:\\Users\\Administrator\\.gemini\\antigravity\\scratch\\studio-pro-overhaul",
+    "scenario_path": "C:\\Users\\Administrator\\.gemini\\antigravity\\scratch\\studio-pro-overhaul\\tests\\server_scenario.lua",
+    "split_path": {
+      "headless_server_boots": 2,
+      "smoke_status": "FAIL",
+      "smoke_ok": false,
+      "smoke_wall_ms": 29968,
+      "scenario_status": "PASS",
+      "scenario_ok": true,
+      "scenario_wall_ms": 39014,
+      "total_wall_ms": 68982,
+      "raw_report_bytes": 11907
+    },
+    "merged_path": {
+      "headless_server_boots": 1,
+      "status": "PASS",
+      "ok": true,
+      "smoke_passed": true,
+      "smoke_prefabs_ok": 17,
+      "wall_time_ms": 42875,
+      "raw_report_bytes": 7576,
+      "envelope_bytes": 726,
+      "compression_ratio": 10.44,
+      "run_id": "run_20261210_200637_02b274"
+    },
+    "delta": {
+      "boots_saved": 1,
+      "wall_time_saved_ms": 26107,
+      "wall_time_speedup_pct": 37.85
+    },
+    "leftover_temp_mods": []
+  },
+  "llm_multi_turn_token_benchmark": {
+    "status": "PENDING_LLM_EVAL",
+    "measured_tokens": null,
+    "reason": "Requires live multi-turn LLM execution after Wave 2; strictly not estimated in Wave 1.5.",
+    "fixed_benchmark_spec_id": "dst-studio-15item-station-container-buffhud-v1"
+  }
+}

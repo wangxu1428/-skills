@@ -17,12 +17,14 @@ Capabilities:
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 import importlib.util
 import json
 import os
 from pathlib import Path
 import re
+import random
 import shutil
 import signal
 import socket
@@ -423,13 +425,110 @@ def extract_first_lua_error(log_text: str) -> LuaErrorTrace | None:
 # ---------------------------------------------------------------------------
 
 
-def _pick_free_udp_port(default_port: int) -> int:
+@contextmanager
+def _file_mutex(path: Path, timeout_s: float = 10.0):
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-            sock.bind(("127.0.0.1", 0))
-            return int(sock.getsockname()[1])
-    except OSError:
-        return default_port
+        from dst_envelope import FileMutex
+        with FileMutex(path, timeout_s): yield
+        return
+    except ImportError: pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as handle:
+        if not handle.seek(0, os.SEEK_END): handle.write(b"\0"); handle.flush()
+        deadline = time.monotonic() + timeout_s
+        while True:
+            try:
+                handle.seek(0)
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                if time.monotonic() >= deadline: raise TimeoutError(f"lock timeout: {path}")
+                time.sleep(.03)
+        try: yield
+        finally:
+            handle.seek(0)
+            if os.name == "nt": msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else: fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+def _udp_lease_path() -> Path:
+    return Path(tempfile.gettempdir()) / "dst_mod_studio_locks" / "udp_port_leases.json"
+
+
+def _pid_alive(pid: int) -> bool:
+    try:
+        from dst_envelope import is_pid_alive
+        return is_pid_alive(pid)
+    except ImportError:
+        pass
+    if int(pid) <= 0:
+        return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.windll.kernel32
+        k.OpenProcess.argtypes = [ctypes.c_uint32, ctypes.c_int, ctypes.c_uint32]
+        k.OpenProcess.restype = ctypes.c_void_p
+        k.GetExitCodeProcess.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32)]
+        k.GetExitCodeProcess.restype = ctypes.c_int
+        k.CloseHandle.argtypes = [ctypes.c_void_p]
+        k.CloseHandle.restype = ctypes.c_int
+        h = k.OpenProcess(0x1000, False, int(pid))
+        if not h:
+            return False
+        try:
+            code = ctypes.c_uint32()
+            return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except PermissionError:
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def _pick_free_udp_port(default_port: int, *, lease_sink: list[int] | None = None, port_range: tuple[int, int] = (10999, 11099)) -> int:
+    try:
+        from dst_envelope import lease_udp_ports
+        leased = lease_udp_ports(port_range, count=1, lease_dir=_udp_lease_path().parent, ttl_s=600.0)
+        if leased:
+            if lease_sink is not None:
+                lease_sink.extend(leased)
+            return leased[0]
+        raise OSError(f"no free UDP port in {port_range[0]}..{port_range[1]} (fallback {default_port})")
+    except ImportError:
+        pass
+    first, last = port_range
+    width = last - first + 1
+    start = random.randrange(width)
+    for offset in range(width):
+        port = first + (start + offset) % width
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+                sock.bind(("127.0.0.1", port))
+            if lease_sink is not None:
+                lease_sink.append(port)
+            return port
+        except OSError:
+            continue
+    raise OSError(f"no free UDP port in {first}..{last} (fallback {default_port})")
+
+
+def release_udp_ports(ports: Sequence[int]) -> None:
+    if not ports:
+        return
+    try:
+        from dst_envelope import release_udp_ports as _release
+        _release(ports, lease_dir=_udp_lease_path().parent)
+    except ImportError:
+        return
 
 
 def _parse_workshop_id(mod_name: str) -> str | None:
@@ -443,6 +542,7 @@ def prepare_isolated_cluster(
     *,
     cluster_name: str = "DST_QA_Cluster",
     pause_when_empty: bool = True,
+    udp_lease_sink: list[int] | None = None,
 ) -> dict[str, Path]:
     """Create isolated Klei DoNotStarveTogether cluster layout under ``base_dir``."""
     conf_dir = "DoNotStarveTogether"
@@ -450,9 +550,9 @@ def prepare_isolated_cluster(
     master_dir = cluster_dir / "Master"
     master_dir.mkdir(parents=True, exist_ok=True)
 
-    server_port = _pick_free_udp_port(10999)
-    master_server_port = _pick_free_udp_port(27016)
-    auth_port = _pick_free_udp_port(8766)
+    server_port = _pick_free_udp_port(10999, lease_sink=udp_lease_sink)
+    master_server_port = _pick_free_udp_port(27016, lease_sink=udp_lease_sink)
+    auth_port = _pick_free_udp_port(8766, lease_sink=udp_lease_sink)
 
     cluster_ini = cluster_dir / "cluster.ini"
     cluster_ini.write_text(
@@ -789,6 +889,7 @@ def run_dedicated_test(
     smoke_probes: Sequence[str] = (),
 ) -> dict[str, Any]:
     """Run (or dry-run) isolated headless DST dedicated server regression for a mod."""
+    started = time.monotonic()
     target_mod = Path(mod_dir).resolve()
     if not target_mod.is_dir():
         return {
@@ -796,6 +897,7 @@ def run_dedicated_test(
             "status": "FAIL",
             "dry_run": dry_run,
             "error": f"Mod directory does not exist: {target_mod}",
+            "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000),
         }
     if not (target_mod / "modinfo.lua").is_file():
         return {
@@ -803,6 +905,7 @@ def run_dedicated_test(
             "status": "FAIL",
             "dry_run": dry_run,
             "error": f"modinfo.lua not found in mod directory: {target_mod}",
+            "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000),
         }
 
     server_bin, resolved_home, discovery_method = discover_dedicated_server(game_home=game_home)
@@ -819,6 +922,7 @@ def run_dedicated_test(
             "equip_or_use", "attack_living", "attack_inanimate", "save_load", "cleanup_and_delayed", "tweak"
         ]
         proc: subprocess.Popen[str] | None = None
+        leased_ports: list[int] = []
         try:
             if dry_run:
                 mod_folder_name = target_mod.name
@@ -830,7 +934,7 @@ def run_dedicated_test(
                         staged_paths.append(staged_target)
                         probe_folder_name, staged_probe = _stage_mod_into_game_mods(probe_dir, resolved_home, force=True)
                         staged_paths.append(staged_probe)
-                cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke)
+                cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke, udp_lease_sink=leased_ports)
                 if probe_folder_name:
                     _enable_mod_in_overrides(cluster_paths["modoverrides"], probe_folder_name)
                 expected_cmd = [
@@ -876,6 +980,7 @@ def run_dedicated_test(
                     "smoke_probe_generated": bool(probe_dir and (probe_dir / "modmain.lua").is_file()),
                     "smoke_probe_modmain_preview": (probe_dir / "modmain.lua").read_text(encoding="utf-8") if probe_dir else None,
                     "smoke_staged_mod_names": [n for n in (mod_folder_name, probe_folder_name) if n and smoke],
+                    "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000),
                 }
 
             if server_bin is None or resolved_home is None:
@@ -888,6 +993,7 @@ def run_dedicated_test(
                     "game_home": str(resolved_home) if resolved_home else None,
                     "discovery_method": discovery_method,
                     "error": "DST dedicated server binary not found. Pass --game-home or set DST_GAME_HOME.",
+                    "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000),
                 }
 
             mod_folder_name, staged_target = _stage_mod_into_game_mods(target_mod, resolved_home, force=smoke)
@@ -897,7 +1003,7 @@ def run_dedicated_test(
                 probe_dir = _create_smoke_probe_mod(tmp_root, smoke_cfg_prefabs, smoke_cfg_probes)
                 probe_folder_name, staged_probe = _stage_mod_into_game_mods(probe_dir, resolved_home, force=True)
                 staged_paths.append(staged_probe)
-            cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke)
+            cluster_paths = prepare_isolated_cluster(tmp_root, mod_folder_name, pause_when_empty=not smoke, udp_lease_sink=leased_ports)
             if probe_folder_name:
                 _enable_mod_in_overrides(cluster_paths["modoverrides"], probe_folder_name)
 
@@ -1031,6 +1137,8 @@ def run_dedicated_test(
                 "first_lua_error": first_error.to_dict() if first_error else None,
                 "log_tail": "\n".join(final_log.splitlines()[-40:]),
                 "smoke_report": smoke_report,
+                "processes": {"headless_server": 1 if proc else 0, "steam_client": 0},
+                "wall_time_ms": int((time.monotonic()-started)*1000),
             }
         finally:
             try:
@@ -1042,6 +1150,7 @@ def run_dedicated_test(
                         _cleanup_staged_mod(staged)
                     except Exception:
                         continue
+                release_udp_ports(leased_ports)
 
 
 def _format_human_report(result: dict[str, Any]) -> str:

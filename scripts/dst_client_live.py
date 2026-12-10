@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Iterable, Sequence
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dst_locator  # noqa: E402
+import dst_test_runner  # noqa: E402
 APP_ID = "322330"
 PORT_RANGE = (10999, 11018)
 PREFAB_RE = re.compile(r"\bPrefab\s*\(\s*['\"]([A-Za-z0-9_]+)['\"]")
@@ -116,16 +117,98 @@ def is_steam_running() -> bool:
     except (OSError, subprocess.SubprocessError): return False
 
 
-def reserve_udp_ports() -> tuple[dict[str, int] | None, list[socket.socket]]:
-    held: list[socket.socket] = []
+def _file_mutex(lock_path: Path, timeout_s: float = 10.0):
+    return dst_test_runner._file_mutex(lock_path, timeout_s)
+
+def _is_pid_alive(pid: int) -> bool:
+    if pid <= 0: return False
+    if os.name == "nt":
+        import ctypes
+        k = ctypes.WinDLL("kernel32", use_last_error=True); k.OpenProcess.restype = ctypes.c_void_p
+        k.OpenProcess.argtypes = (ctypes.c_ulong, ctypes.c_int, ctypes.c_ulong)
+        k.GetExitCodeProcess.argtypes = (ctypes.c_void_p, ctypes.POINTER(ctypes.c_ulong)); k.CloseHandle.argtypes = (ctypes.c_void_p,)
+        h = k.OpenProcess(0x1000, False, pid)
+        if not h: return False
+        try:
+            code = ctypes.c_ulong(); return bool(k.GetExitCodeProcess(h, ctypes.byref(code)) and code.value == 259)
+        finally: k.CloseHandle(h)
+    try: os.kill(pid, 0); return True
+    except PermissionError: return True
+    except (ProcessLookupError, OSError): return False
+
+
+_MODSETTINGS_CREATED: set[str] = set()
+_FENCE_RE = re.compile(r"(?m)^-- \[DST_STUDIO_TEMP_BEGIN pid=(\d+) ts=\d+\][^\r\n]*(?:\r?\n)[\s\S]*?^-- \[DST_STUDIO_TEMP_END\][^\r\n]*(?:\r?\n|$)")
+
+
+def strip_stale_temp_blocks(text: str, *, alive_fn=_is_pid_alive, remove_pids: set[int] | None = None) -> tuple[str, list[int]]:
+    removed: list[int] = []; pieces: list[str] = []; cursor = 0
+    for match in _FENCE_RE.finditer(text):
+        pid = int(match.group(1))
+        if (remove_pids and pid in remove_pids) or not alive_fn(pid):
+            pieces.append(text[cursor:match.start()]); cursor = match.end(); removed.append(pid)
+    pieces.append(text[cursor:]); return "".join(pieces), removed
+
+
+def _atomic_text(path: Path, text: str) -> None:
+    tmp = path.with_name(f".{path.name}.{uuid.uuid4().hex}.tmp")
     try:
-        server_port = None
-        for candidate in range(PORT_RANGE[0], PORT_RANGE[1] + 1):
-            sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            try: sock.bind(("127.0.0.1", candidate))
-            except OSError: sock.close(); continue
-            held.append(sock); server_port = candidate; break
-        if server_port is None: return None, held
+        with tmp.open("w", encoding="utf-8", errors="surrogateescape", newline="") as handle: handle.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True); raise
+
+
+def inject_modsettings_fence(modsettings_path: Path, mod_names: Sequence[str], *, pid: int | None = None, ts: int | None = None, alive_fn=_is_pid_alive) -> list[int]:
+    pid = os.getpid() if pid is None else pid; ts = int(time.time()) if ts is None else ts
+    with _file_mutex(modsettings_path.parent / ".dst_studio_modsettings.lock"):
+        if not modsettings_path.exists(): _MODSETTINGS_CREATED.add(str(modsettings_path))
+        if modsettings_path.exists():
+            with modsettings_path.open("r", encoding="utf-8", errors="surrogateescape", newline="") as handle: text = handle.read()
+        else: text = ""
+        text, healed = strip_stale_temp_blocks(text, alive_fn=alive_fn)
+        block = f"-- [DST_STUDIO_TEMP_BEGIN pid={pid} ts={ts}]\n" + "".join(f"ForceEnableMod({_lua_quote(name)})\n" for name in mod_names) + "-- [DST_STUDIO_TEMP_END]\n"
+        _atomic_text(modsettings_path, text + ("" if not text or text.endswith(("\n", "\r")) else "\n") + block)
+        return healed
+
+
+def _claim_client_lease(mods_dir: Path, tag: str) -> tuple[bool, list[int]]:
+    path = mods_dir / ".dst_studio_client_live.lease"; dead: list[int] = []
+    with _file_mutex(mods_dir / ".dst_studio_modsettings.lock"):
+        try: current = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError): current = None
+        pid = current.get("pid") if isinstance(current, dict) else None
+        if isinstance(pid, int) and pid != os.getpid() and _is_pid_alive(pid): return False, []
+        if isinstance(pid, int): dead.append(pid)
+        _atomic_text(path, json.dumps({"pid": os.getpid(), "tag": tag, "ts": time.time()}) + "\n")
+    return True, dead
+
+
+def cleanup_modsettings_fence(modsettings_path: Path, *, pid: int | None = None, alive_fn=_is_pid_alive) -> None:
+    pid = os.getpid() if pid is None else pid; mods_dir = modsettings_path.parent
+    with _file_mutex(mods_dir / ".dst_studio_modsettings.lock"):
+        if modsettings_path.is_file():
+            with modsettings_path.open("r", encoding="utf-8", errors="surrogateescape", newline="") as handle: text = handle.read()
+            cleaned, _ = strip_stale_temp_blocks(text, alive_fn=alive_fn, remove_pids={pid})
+            if cleaned != text:
+                if not cleaned and str(modsettings_path) in _MODSETTINGS_CREATED: modsettings_path.unlink(missing_ok=True)
+                else: _atomic_text(modsettings_path, cleaned)
+        lease = mods_dir / ".dst_studio_client_live.lease"
+        try: owner = json.loads(lease.read_text(encoding="utf-8")).get("pid")
+        except (OSError, ValueError, AttributeError): owner = None
+        if owner == pid: lease.unlink(missing_ok=True)
+    _MODSETTINGS_CREATED.discard(str(modsettings_path))
+
+
+def reserve_udp_ports() -> tuple[dict[str, int] | None, list[socket.socket]]:
+    held: list[socket.socket] = []; server_port = None
+    try:
+        server_port = dst_test_runner._pick_free_udp_port(PORT_RANGE[0], port_range=PORT_RANGE)
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try: sock.bind(("127.0.0.1", server_port))
+        except OSError:
+            sock.close(); dst_test_runner.release_udp_ports([server_port]); raise
+        held.append(sock)
         steam_ports = []
         for _ in range(2):
             sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); sock.bind(("127.0.0.1", 0))
@@ -133,6 +216,7 @@ def reserve_udp_ports() -> tuple[dict[str, int] | None, list[socket.socket]]:
         return {"server_port": server_port, "master_server_port": steam_ports[0], "authentication_port": steam_ports[1]}, held
     except OSError:
         for sock in held: sock.close()
+        if server_port is not None: dst_test_runner.release_udp_ports([server_port])
         raise
 
 
@@ -611,41 +695,50 @@ def _contact_sheet(paths: Sequence[Path], output: Path | None) -> str | None:
 
 
 def run_client_live(mod_dir: str | Path, *, game_home: str | Path | None = None, prefabs: Sequence[str] | None = None, commands: Sequence[str] | None = None, timeout: float = 120, dry_run: bool = False, shots_dir: str | Path | None = None, allow_missing_anim: bool = False) -> dict[str, Any]:
+    started = time.monotonic()
     target = Path(mod_dir).expanduser().resolve()
-    if not target.is_dir(): return {"ok": False, "status": "FAIL", "dry_run": dry_run, "error": f"Mod directory does not exist: {target}"}
-    if not (target / "modinfo.lua").is_file(): return {"ok": False, "status": "FAIL", "dry_run": dry_run, "error": f"modinfo.lua not found: {target}"}
+    if not target.is_dir(): return {"ok": False, "status": "FAIL", "dry_run": dry_run, "error": f"Mod directory does not exist: {target}", "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
+    if not (target / "modinfo.lua").is_file(): return {"ok": False, "status": "FAIL", "dry_run": dry_run, "error": f"modinfo.lua not found: {target}", "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
     found = discover_mod_content(target); prefab_values = _split_values(prefabs) if prefabs is not None else found["prefabs"]; command_values = _split_values(commands) if commands is not None else found["commands"]; recipe_values = found["recipes"]
     env = discover_environment(game_home); running = is_steam_running(); env["steam_running"] = running; env["mod_content"] = {"prefabs": prefab_values, "commands": command_values, "recipes": recipe_values}
     if dry_run:
         checks = {"game_home": bool(env["game_home"]), "client_binary": bool(env["client_binary"]), "server_binary": bool(env["server_binary"]), "steam_binary": bool(env["steam_binary"]), "steam_running": running}
         status = "UNKNOWN"; tag = "__dst_qa_live_<unique>"
         return {"ok": status == "PASS", "status": status, "dry_run": True, "reason": "DRY_RUN_ONLY", "preflight": checks, "environment": env, "prefabs": prefab_values, "commands": command_values, "recipes": recipe_values,
+                "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000),
                 "plan": {"staged_mods": [tag+"_mod", tag+"_srv", tag+"_cli"], "cluster": {"cluster_name": "DST_ClientLive", "lan_only_cluster": True, "pause_when_empty": True, "server_ini": {"server_port": "<free UDP 10999-11018>", "master_server_port": "<free UDP>", "authentication_port": "<free UDP>"}, "enabled_server_mods": [tag+"_mod", tag+"_srv"]}, "modsettings_append": [f'ForceEnableMod("{tag}_mod")', f'ForceEnableMod("{tag}_cli")'], "server_port_range": list(PORT_RANGE), "server_port_candidates": list(range(PORT_RANGE[0], PORT_RANGE[1]+1)), "probe_modmain": generate_probe_lua(prefab_values, command_values, recipe_values, PORT_RANGE[0]), "client_launch": [env["steam_binary"] or "<steam.exe>", "-applaunch", APP_ID, "-offline", "-windowed", "-persistent_storage_root", "<temporary-cli-root>", "-conf_dir", "DoNotStarveTogether"], "will_launch_processes": False, "will_modify_game_install": False}}
-    if not running: return {"ok": False, "status": "UNKNOWN", "reason": "STEAM_NOT_RUNNING", "mod_dir": str(target), "environment": env}
-    if not all(env.get(key) for key in ("game_home", "client_binary", "server_binary", "steam_binary")): return {"ok": False, "status": "UNKNOWN", "reason": "GAME_OR_STEAM_BINARY_NOT_FOUND", "mod_dir": str(target), "environment": env}
-    before = _client_pids()
-    if before: return {"ok": False, "status": "UNKNOWN", "reason": "DST_CLIENT_ALREADY_RUNNING", "mod_dir": str(target), "environment": env}
-    try: ports, sockets = reserve_udp_ports()
-    except OSError as exc: return {"ok": False, "status": "FAIL", "reason": "UDP_PORT_RESERVATION_FAILED", "error": str(exc), "environment": env}
-    if ports is None: return {"ok": False, "status": "FAIL", "reason": "NO_FREE_LAN_PORT_IN_10999_11018", "environment": env}
+    if not running: return {"ok": False, "status": "UNKNOWN", "reason": "STEAM_NOT_RUNNING", "mod_dir": str(target), "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
+    if not all(env.get(key) for key in ("game_home", "client_binary", "server_binary", "steam_binary")): return {"ok": False, "status": "UNKNOWN", "reason": "GAME_OR_STEAM_BINARY_NOT_FOUND", "mod_dir": str(target), "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
     game = Path(env["game_home"]); mods = game / "mods"; created_mods = not mods.exists()
     shot_root = Path(shots_dir).expanduser().resolve() if shots_dir else Path.home() / "Documents" / "Klei" / "DoNotStarveTogether" / "screenshots"
     tag = "__dst_qa_live_" + uuid.uuid4().hex[:10]
-    while (any((mods / (tag + suffix)).exists() for suffix in ("_mod", "_srv", "_cli"))
-           or (shot_root / ("DST_ClientLive_" + tag[-10:])).exists()):
-        tag = "__dst_qa_live_" + uuid.uuid4().hex[:10]
-    names = [tag+"_mod", tag+"_srv", tag+"_cli"]
-    shot_output = shot_root / ("DST_ClientLive_" + tag[-10:])
+    while (any((mods / (tag + suffix)).exists() for suffix in ("_mod", "_srv", "_cli")) or (shot_root / ("DST_ClientLive_" + tag[-10:])).exists()): tag = "__dst_qa_live_" + uuid.uuid4().hex[:10]
+    names = [tag+"_mod", tag+"_srv", tag+"_cli"]; shot_output = shot_root / ("DST_ClientLive_" + tag[-10:])
+    lease_owned, healed_stale_pids = _claim_client_lease(mods, tag)
+    if not lease_owned:
+        if created_mods:
+            try: mods.rmdir()
+            except OSError: pass
+        return {"ok": False, "status": "FAIL", "reason": "CONCURRENT_CLIENT_LIVE_ACTIVE", "mod_dir": str(target), "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
+    before = _client_pids()
+    if before:
+        cleanup_modsettings_fence(mods / "modsettings.lua")
+        return {"ok": False, "status": "UNKNOWN", "reason": "DST_CLIENT_ALREADY_RUNNING", "mod_dir": str(target), "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000)}
+    try: ports, sockets = reserve_udp_ports()
+    except OSError as exc:
+        cleanup_modsettings_fence(mods / "modsettings.lua"); return {"ok": False, "status": "FAIL", "reason": "UDP_PORT_RESERVATION_FAILED", "error": str(exc), "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000), "healed_stale_pids": healed_stale_pids}
+    if ports is None:
+        cleanup_modsettings_fence(mods / "modsettings.lua"); return {"ok": False, "status": "FAIL", "reason": "NO_FREE_LAN_PORT_IN_10999_11018", "environment": env, "processes": {"headless_server": 0, "steam_client": 0}, "wall_time_ms": int((time.monotonic()-started)*1000), "healed_stale_pids": healed_stale_pids}
     capture_file: Path | None = None; capture_state: tuple[bool, bytes | None] | None = None
     capture_ppm: Path | None = None; capture_go: Path | None = None; gpu_png: Path | None = None
     capture_wait_until: float | None = None; ready_for_shot = False
-    settings_touched = False; settings_existed = False; original = None; server_proc = steam_proc = None; cleanup_errors = []; start = time.time(); work: Path | None = None; result = None
+    settings_touched = False; server_proc = steam_proc = None; cleanup_errors = []; start = time.time(); work: Path | None = None; result = None
     try:
         work = Path(tempfile.mkdtemp(prefix="dst_client_live_"))
         cli_root = work / "cli_root"; _settings(cli_root); staging = work / "mods"; staging.mkdir()
         shutil.copytree(target, staging / names[0], symlinks=True); _create_helper(staging / names[1], prefab_values); _create_helper(staging / names[2], prefab_values, client=True, commands=command_values, recipes=recipe_values, port=ports["server_port"])
         _, server_log = _cluster_files(work, names[:2], ports); mods.mkdir(parents=True, exist_ok=True)
-        modsettings = mods / "modsettings.lua"; settings_existed = modsettings.is_file(); original = modsettings.read_bytes() if settings_existed else None; settings_touched = True; modsettings.write_bytes((original or b"") + f'\nForceEnableMod("{names[0]}")\nForceEnableMod("{names[2]}")\n'.encode())
+        modsettings = mods / "modsettings.lua"; settings_touched = True; healed_stale_pids.extend(inject_modsettings_fence(modsettings, [names[0], names[2]]))
         for name in names: shutil.copytree(staging/name, mods/name, symlinks=True)
         for sock in sockets: sock.close()
         sockets.clear()
@@ -720,15 +813,17 @@ def run_client_live(mod_dir: str | Path, *, game_home: str | Path | None = None,
         for sock in sockets:
             try: sock.close()
             except OSError: pass
+        try: dst_test_runner.release_udp_ports([ports["server_port"]])
+        except Exception as exc: cleanup_errors.append(f"UDP port lease release failed: {exc}")
         try: _stop(steam_proc)
         except (OSError, subprocess.SubprocessError) as exc: cleanup_errors.append(f"Steam launcher cleanup: {exc}")
         cleanup_errors.extend(_kill_new_client(before))
         cleanup_errors.extend(_cleanup_gpu_capture(capture_file, capture_state, capture_ppm, capture_go))
         try: _stop(server_proc)
         except (OSError, subprocess.SubprocessError) as exc: cleanup_errors.append(f"dedicated server cleanup: {exc}")
-        if settings_touched:
-            try: _restore(mods/"modsettings.lua", settings_existed, original)
-            except OSError as exc: cleanup_errors.append(f"modsettings restore failed: {exc}")
+        if lease_owned:
+            try: cleanup_modsettings_fence(mods / "modsettings.lua")
+            except OSError as exc: cleanup_errors.append(f"modsettings fence cleanup failed: {exc}")
         if mods.is_dir():
             for path in mods.glob(tag+"_*"):
                 try: shutil.rmtree(path) if path.is_dir() else path.unlink(missing_ok=True)
@@ -740,6 +835,9 @@ def run_client_live(mod_dir: str | Path, *, game_home: str | Path | None = None,
             try: shutil.rmtree(work)
             except OSError as exc: cleanup_errors.append(f"temporary storage cleanup failed: {exc}")
     if result is None: result = {"ok": False, "status": "FAIL", "reason": "CLIENT_LIVE_NO_RESULT"}
+    result["processes"] = {"headless_server": 1 if server_proc is not None else 0, "steam_client": 1 if steam_proc is not None else 0}
+    result["wall_time_ms"] = int((time.monotonic()-started)*1000)
+    if healed_stale_pids: result["healed_stale_pids"] = sorted(set(healed_stale_pids))
     if cleanup_errors:
         result["cleanup_errors"] = cleanup_errors; result["ok"] = False; result["status"] = "FAIL"; result.setdefault("reasons", []).extend("CLEANUP: "+e for e in cleanup_errors); result.setdefault("reason", "CLEANUP_FAILED")
     return result

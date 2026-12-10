@@ -19,6 +19,7 @@ import dst_client_harness  # noqa: E402
 import dst_client_live  # noqa: E402
 import dst_lint  # noqa: E402
 import dst_scenario_runner  # noqa: E402
+import dst_test_runner  # noqa: E402
 import dst_scml_gen  # noqa: E402
 
 
@@ -37,15 +38,51 @@ class ClientLiveTests(unittest.TestCase):
 
     def test_udp_port_reservation_stays_inside_verified_lan_range(self) -> None:
         ports, sockets = dst_client_live.reserve_udp_ports()
+        second, second_sockets = dst_client_live.reserve_udp_ports()
+        leased = [ports["server_port"], second["server_port"]] if ports and second else []
         try:
-            self.assertIsNotNone(ports)
-            assert ports is not None
-            self.assertGreaterEqual(ports["server_port"], 10999)
-            self.assertLessEqual(ports["server_port"], 11018)
+            self.assertIsNotNone(ports); self.assertIsNotNone(second)
+            assert ports is not None and second is not None
+            self.assertGreaterEqual(ports["server_port"], 10999); self.assertLessEqual(ports["server_port"], 11018)
+            self.assertNotEqual(ports["server_port"], second["server_port"])
             self.assertEqual(3, len(set(ports.values())))
         finally:
-            for sock in sockets:
-                sock.close()
+            for sock in sockets + second_sockets: sock.close()
+            dst_test_runner.release_udp_ports(leased)
+
+    def test_modsettings_fences_heal_dead_blocks_and_preserve_user_edits(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "modsettings.lua"
+            original = ("-- user before\r\n-- [DST_STUDIO_TEMP_BEGIN pid=77 ts=1]\r\n"
+                        "ForceEnableMod(\"dead\")\r\n-- [DST_STUDIO_TEMP_END]\r\n"
+                        "-- [DST_STUDIO_TEMP_BEGIN pid=55 ts=2]\r\nForceEnableMod(\"live\")\r\n"
+                        "-- [DST_STUDIO_TEMP_END]\r\n")
+            path.write_bytes(original.encode())
+            healed = dst_client_live.inject_modsettings_fence(path, ["qa_mod", "qa_client"], pid=33, ts=3,
+                                                               alive_fn=lambda pid: pid in {33, 55})
+            self.assertEqual([77], healed)
+            injected = path.read_bytes().decode()
+            self.assertTrue(injected.startswith("-- user before\r\n"))
+            self.assertIn("pid=55 ts=2", injected)
+            self.assertIn('ForceEnableMod("qa_mod")', injected)
+            self.assertIn('ForceEnableMod("qa_client")', injected)
+            path.write_bytes((path.read_bytes() + b"-- user edited during run\r\n"))
+            dst_client_live.cleanup_modsettings_fence(path, pid=33, alive_fn=lambda pid: pid == 55)
+            cleaned = path.read_bytes().decode()
+            self.assertNotIn("pid=33", cleaned)
+            self.assertIn("pid=55 ts=2", cleaned)
+            self.assertTrue(cleaned.endswith("-- user edited during run\r\n"))
+
+    def test_concurrent_client_live_lease_is_not_overwritten(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            mods = Path(tmp) / "mods"; mods.mkdir()
+            lease = mods / ".dst_studio_client_live.lease"
+            lease.write_text(json.dumps({"pid": os.getpid() + 1000, "tag": "active", "ts": 1}), encoding="utf-8")
+            before = lease.read_text(encoding="utf-8")
+            with mock.patch.object(dst_client_live, "_is_pid_alive", return_value=True):
+                claimed, healed = dst_client_live._claim_client_lease(mods, "second")
+            self.assertFalse(claimed); self.assertEqual([], healed)
+            self.assertEqual(before, lease.read_text(encoding="utf-8"))
 
     def test_cluster_config_uses_lan_port_and_steam_section(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -173,6 +210,9 @@ class ClientLiveTests(unittest.TestCase):
             root = Path(tmp)
             mod = self.make_mod(root)
             game = root / "game"
+            mods = game / "mods"; mods.mkdir(parents=True)
+            modsettings = mods / "modsettings.lua"
+            modsettings.write_text('-- user before run\n-- [DST_STUDIO_TEMP_BEGIN pid=999999 ts=1]\nForceEnableMod("stale")\n-- [DST_STUDIO_TEMP_END]\n', encoding="utf-8")
             bin64 = game / "bin64"
             bin64.mkdir(parents=True)
             (bin64 / "dinput8.dll").write_bytes(b"stub")
@@ -236,6 +276,11 @@ class ClientLiveTests(unittest.TestCase):
                 result = dst_client_live.run_client_live(mod, shots_dir=shots, timeout=5)
 
             self.assertEqual("PASS", result["status"], result)
+            self.assertEqual({"headless_server": 1, "steam_client": 1}, result["processes"])
+            self.assertGreaterEqual(result["wall_time_ms"], 0)
+            self.assertEqual("-- user before run\n", (game / "mods" / "modsettings.lua").read_text(encoding="utf-8"))
+            self.assertEqual([999999], result.get("healed_stale_pids"))
+            self.assertFalse((game / "mods" / ".dst_studio_client_live.lease").exists())
             self.assertEqual(capture_original, capture_file.read_bytes())
             self.assertEqual(b"existing contact sheet", prior_contact.read_bytes())
             self.assertEqual(b"existing screenshot", prior_shot.read_bytes())
