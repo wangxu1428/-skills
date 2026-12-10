@@ -81,6 +81,17 @@ def _create_output(args: list[str]) -> Path | None:
     return Path.cwd() / "build" / mod_id if mod_id else None
 
 
+def _run_script(script: Path, args: list[str]) -> int:
+    try:
+        if not script.is_file():
+            raise FileNotFoundError(f"Command script not found: {script}")
+        return subprocess.run([sys.executable, str(script), *args], cwd=Path.cwd()).returncode
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(json.dumps({"ok": False, "status": "UNKNOWN", "code": "CLI_DEPENDENCY_UNAVAILABLE",
+                          "error": str(exc), "hint": "Check the command script and required local files."}, ensure_ascii=False))
+        return 2
+
+
 def main(argv: list[str] | None = None) -> int:
     args = list(sys.argv[1:] if argv is None else argv)
     if not args or args[0] in ("-h", "--help"):
@@ -104,14 +115,12 @@ def main(argv: list[str] | None = None) -> int:
 
     script = ROOT / COMMANDS[command][0]
     prefix = COMMAND_PREFIXES.get(command, [])
-    result = subprocess.run([sys.executable, str(script), *prefix, *forwarded], cwd=Path.cwd())
-    if result.returncode or not smoke_after_create:
-        return result.returncode
+    returncode = _run_script(script, [*prefix, *forwarded])
+    if returncode or not smoke_after_create:
+        return returncode
 
     smoke_script = ROOT / COMMANDS["test"][0]
-    return subprocess.run(
-        [sys.executable, str(smoke_script), str(output_dir), "--smoke"], cwd=Path.cwd()
-    ).returncode
+    return _run_script(smoke_script, [str(output_dir), "--smoke"])
 
 
 if __name__ == "__main__":

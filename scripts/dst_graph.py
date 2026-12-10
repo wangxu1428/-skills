@@ -1299,38 +1299,45 @@ def main(argv: list[str] | None = None) -> int:
     parser = _build_arg_parser()
     args = parser.parse_args(argv)
 
-    if args.command == "build":
-        res = build_graph(
+    try:
+        if args.game_home and not Path(args.game_home).expanduser().is_dir():
+            raise FileNotFoundError(f"DST game directory not found: {args.game_home}")
+        if args.command == "build":
+            res = build_graph(
+                zip_path=args.zip_path,
+                game_home=args.game_home,
+                db_path=args.db_path,
+                rebuild=args.rebuild,
+            )
+            _print_output(res, args.json)
+            return 0
+
+        db_file = resolve_graph_db(
+            db_path=args.db_path,
             zip_path=args.zip_path,
             game_home=args.game_home,
-            db_path=args.db_path,
-            rebuild=args.rebuild,
+            auto_build=True,
         )
-        _print_output(res, args.json)
+
+        if args.command == "info":
+            _print_output(query_info(db_file), args.json)
+        elif args.command == "search":
+            _print_output(query_search(db_file, args.query, glob_pattern=args.glob_pattern, limit=args.limit), args.json)
+        elif args.command == "symbol":
+            _print_output(query_symbol(db_file, args.name, kind=args.kind, limit=args.limit), args.json)
+        elif args.command == "component":
+            _print_output(query_component(db_file, args.name), args.json)
+        elif args.command == "event":
+            _print_output(query_event(db_file, args.event_name, limit=args.limit), args.json)
+        elif args.command == "prefab":
+            _print_output(query_prefab(db_file, args.name, limit=args.limit), args.json)
+        elif args.command == "show":
+            _print_output(query_show(db_file, args.member, lines_spec=args.lines_spec), args.json)
         return 0
-
-    db_file = resolve_graph_db(
-        db_path=args.db_path,
-        zip_path=args.zip_path,
-        game_home=args.game_home,
-        auto_build=True,
-    )
-
-    if args.command == "info":
-        _print_output(query_info(db_file), args.json)
-    elif args.command == "search":
-        _print_output(query_search(db_file, args.query, glob_pattern=args.glob_pattern, limit=args.limit), args.json)
-    elif args.command == "symbol":
-        _print_output(query_symbol(db_file, args.name, kind=args.kind, limit=args.limit), args.json)
-    elif args.command == "component":
-        _print_output(query_component(db_file, args.name), args.json)
-    elif args.command == "event":
-        _print_output(query_event(db_file, args.event_name, limit=args.limit), args.json)
-    elif args.command == "prefab":
-        _print_output(query_prefab(db_file, args.name, limit=args.limit), args.json)
-    elif args.command == "show":
-        _print_output(query_show(db_file, args.member, lines_spec=args.lines_spec), args.json)
-    return 0
+    except (FileNotFoundError, OSError, ValueError, sqlite3.Error) as exc:
+        _print_output({"ok": False, "status": "UNKNOWN", "code": "ENV_MISSING_GAME_FILES", "error": str(exc),
+                       "hint": "Provide --zip <scripts.zip> or --game-home <DST_ROOT>, or set DST_GAME_HOME."}, args.json)
+        return 2
 
 
 if __name__ == "__main__":

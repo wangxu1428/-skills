@@ -1,0 +1,2 @@
+﻿# Lua 5.1 syntax parsing and offline client sandbox engine; for offline installs, use a compatible wheel or system luac as available.
+lupa>=2.0

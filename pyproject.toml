@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dst-mod-studio"
+version = "0.1.0"
+description = "Offline-first toolkit for developing and validating Don't Starve Together mods."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+dependencies = ["lupa>=2.0"]
+
+[project.urls]
+Homepage = "https://github.com/wangxu1428/DST-Mod-Studio"
+Repository = "https://github.com/wangxu1428/DST-Mod-Studio"

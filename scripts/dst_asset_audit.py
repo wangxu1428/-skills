@@ -672,11 +672,13 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     try:
         result = audit_mod_assets(args.mod_dir)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, OSError, ImportError) as exc:
+        result = {"ok": False, "status": "UNKNOWN", "code": "ENV_MISSING_MOD_FILES", "error": str(exc),
+                  "hint": "Provide an existing, readable mod directory."}
         if args.json:
-            print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False))
+            print(json.dumps(result, ensure_ascii=False))
         else:
-            print(f"Error: {exc}", file=sys.stderr)
+            print(f"DST Asset Audit: UNKNOWN\nError: {exc}\nHint: {result['hint']}", file=sys.stderr)
         return 2
 
     if args.json:

@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  full-deps:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: python -m pip install -r requirements.txt
+      - name: Check Python files have no UTF-8 BOM
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import sys
+
+          offenders = [str(path) for path in Path('.').rglob('*.py')
+                       if '.git' not in path.parts and path.read_bytes().startswith(b'\xef\xbb\xbf')]
+          if offenders:
+              print("UTF-8 BOM found:", *offenders, sep="\n  ", file=sys.stderr)
+              raise SystemExit(1)
+          print("No Python files start with a UTF-8 BOM.")
+          PY
+      - name: Run unit tests
+        run: python -m unittest discover -s tests -v
+
+  stdlib-sandbox:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Verify lupa is unavailable
+        run: |
+          python - <<'PY'
+          try:
+              import lupa
+          except ImportError:
+              print("lupa is unavailable as required.")
+          else:
+              raise SystemExit("stdlib-sandbox unexpectedly has lupa installed")
+          PY
+      - name: Check fail-closed lint and offline CLI paths
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+
+          root = Path.cwd()
+
+          def invoke(*args):
+              return subprocess.run([sys.executable, "dst.py", *map(str, args)],
+                                    cwd=root, text=True, capture_output=True)
+
+          with tempfile.TemporaryDirectory() as directory:
+              bad = Path(directory) / "bad.lua"
+              good = Path(directory) / "good.lua"
+              bad.write_text("local = 1\n", encoding="utf-8")
+              good.write_text("local value = 1\nreturn value\n", encoding="utf-8")
+
+              result = invoke("lint", bad, "--strict", "--json")
+              data = json.loads(result.stdout)
+              assert result.returncode != 0, result
+              assert data.get("status") == "FAIL", data
+              assert "LUA_SYNTAX_ERROR" in result.stdout, result.stdout
+
+              result = invoke("lint", good, "--strict", "--json")
+              data = json.loads(result.stdout)
+              assert result.returncode != 0, result
+              assert data.get("status") == "UNKNOWN", data
+              assert data.get("code") == "SYNTAX_BACKEND_UNAVAILABLE", data
+              assert data.get("status") != "PASS", data
+
+              result = invoke("graph", "search", "health", "--json")
+              data = json.loads(result.stdout)
+              assert result.returncode != 0, result
+              assert data.get("status") == "UNKNOWN", data
+              assert "Traceback" not in result.stdout + result.stderr
+
+              output = Path(tempfile.gettempdir()) / "ci_demo"
+              result = invoke("create", "--template", "client_hud", "--mod-id", "ci_demo",
+                              "--out", output)
+              assert result.returncode == 0, result.stdout + result.stderr
+              result = invoke("publish", output, "--dry-run")
+              assert result.returncode == 0, result.stdout + result.stderr
+              assert '"ok": true' in result.stdout, result.stdout
+          PY

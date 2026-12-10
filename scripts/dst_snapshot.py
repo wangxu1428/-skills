@@ -25,14 +25,18 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPT_DIR))
 
-from dst_graph import (  # noqa: E402
-    ExtractedFacts,
-    _infer_build_from_zip,
-    compute_file_sha256,
-    extract_lua_facts,
-    strip_lua_comments,
-)
-from dst_locator import locate_scripts_zip  # noqa: E402
+_IMPORT_ERROR: ImportError | None = None
+try:
+    from dst_graph import (  # noqa: E402
+        ExtractedFacts,
+        _infer_build_from_zip,
+        compute_file_sha256,
+        extract_lua_facts,
+        strip_lua_comments,
+    )
+    from dst_locator import locate_scripts_zip  # noqa: E402
+except ImportError as exc:
+    _IMPORT_ERROR = exc
 
 SNAPSHOT_SCHEMA_VERSION = "1"
 
@@ -741,30 +745,31 @@ def _build_arg_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = _build_arg_parser().parse_args(argv)
-    if args.command == "capture":
-        snap = capture_snapshot(out_path=args.out, zip_path=args.zip_path, game_home=args.game_home)
-        summary = {
-            "out": str(Path(args.out).expanduser().resolve()),
-            "build": snap["build"],
-            "scripts_sha256": snap["scripts_sha256"],
-            "counts": snap["counts"],
-        }
-        print(json.dumps(summary, ensure_ascii=False, indent=2))
-        return 0
-
-    if args.command == "diff":
-        res = diff_snapshot_files(args.old_json, args.new_json, mod_dir=args.mod_dir)
-        if args.out:
-            out_file = Path(args.out).expanduser().resolve()
-            out_file.parent.mkdir(parents=True, exist_ok=True)
-            out_file.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
-        if args.json:
-            print(json.dumps(res, ensure_ascii=False, indent=2))
-        else:
-            print(json.dumps({"old_build": res["old_build"], "new_build": res["new_build"], "summary": res["summary"], "mod_impacts": res["mod_impacts"]}, ensure_ascii=False, indent=2))
-        return 0
-
-    return 1
+    try:
+        if _IMPORT_ERROR:
+            raise _IMPORT_ERROR
+        if args.command == "capture":
+            snap = capture_snapshot(out_path=args.out, zip_path=args.zip_path, game_home=args.game_home)
+            summary = {"out": str(Path(args.out).expanduser().resolve()), "build": snap["build"],
+                       "scripts_sha256": snap["scripts_sha256"], "counts": snap["counts"]}
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        if args.command == "diff":
+            res = diff_snapshot_files(args.old_json, args.new_json, mod_dir=args.mod_dir)
+            if args.out:
+                out_file = Path(args.out).expanduser().resolve()
+                out_file.parent.mkdir(parents=True, exist_ok=True)
+                out_file.write_text(json.dumps(res, ensure_ascii=False, indent=2), encoding="utf-8")
+            summary = res if args.json else {"old_build": res["old_build"], "new_build": res["new_build"], "summary": res["summary"], "mod_impacts": res["mod_impacts"]}
+            print(json.dumps(summary, ensure_ascii=False, indent=2))
+            return 0
+        return 1
+    except (FileNotFoundError, ImportError, OSError, ValueError, zipfile.BadZipFile) as exc:
+        code = "ENV_MISSING_GAME_FILES" if args.command == "capture" else "ENV_MISSING_SNAPSHOT_FILES"
+        hint = ("Provide --zip <scripts.zip> or --game-home <DST_ROOT>, or set DST_GAME_HOME."
+                if args.command == "capture" else "Provide readable snapshot JSON files and a valid --mod-dir.")
+        print(json.dumps({"ok": False, "status": "UNKNOWN", "code": code, "error": str(exc), "hint": hint}, ensure_ascii=False))
+        return 2
 
 
 if __name__ == "__main__":

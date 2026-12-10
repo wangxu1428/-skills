@@ -729,6 +729,25 @@ def check_lua_syntax_fallback(text: str) -> SyntaxCheckResult:
             error=lex_err[1],
         )
 
+    significant = tokens[:-1]
+    binary_ops = {"and", "or", "+", "-", "*", "/", "%", "^", "..", "==", "~=", "<", ">", "<=", ">="}
+    expr_starts = {"(", "{", "...", "-", "+", "#", "not", "function", "nil", "true", "false"}
+    expr_ends = {")", "]", "}", ",", ";", "end", "else", "elseif", "until", "then", "do", "in", "and", "or"}
+    for i, tok in enumerate(significant):
+        prev = significant[i - 1] if i else None
+        nxt = significant[i + 1] if i + 1 < len(significant) else None
+        if tok.kind == "ident" and tok.value == "local":
+            if nxt is None or (nxt.kind != "ident" and nxt.value != "function") or nxt.value == "local":
+                return SyntaxCheckResult(False, "builtin-lexer-fallback", "lexical-and-block-balance", tok.line, "'local' must be followed by a name or function")
+            if nxt.value == "function" and (i + 2 >= len(significant) or significant[i + 2].kind != "ident"):
+                return SyntaxCheckResult(False, "builtin-lexer-fallback", "lexical-and-block-balance", tok.line, "'local function' must be followed by a name")
+        if tok.kind == "symbol" and tok.value == "=":
+            lhs_ok = prev is not None and (prev.kind == "ident" and prev.value not in LUA_KEYWORDS or prev.kind == "symbol" and prev.value in (",", "]", ")"))
+            rhs_ok = nxt is not None and (nxt.kind in ("ident", "number", "string") and nxt.value not in expr_ends and nxt.value != "local" or nxt.kind == "symbol" and nxt.value in expr_starts)
+            if not lhs_ok or not rhs_ok:
+                return SyntaxCheckResult(False, "builtin-lexer-fallback", "lexical-and-block-balance", tok.line, "assignment is missing a valid left-hand side or value")
+        if (tok.kind == "symbol" and tok.value in binary_ops or tok.kind == "ident" and tok.value in ("and", "or", "not")) and (nxt is None or nxt.value in expr_ends):
+            return SyntaxCheckResult(False, "builtin-lexer-fallback", "lexical-and-block-balance", tok.line, f"operator '{tok.value}' is missing its right-hand operand")
     delimiters: list[tuple[str, int]] = []
     blocks: list[tuple[str, int]] = []
     pairs = {"(": ")", "[": "]", "{": "}"}
@@ -1154,29 +1173,37 @@ def _parse_modinfo_fields(text: str) -> tuple[dict[str, Any], dict[str, int]]:
     line_map: dict[str, int] = {}
 
     clean = text[1:] if text.startswith("\ufeff") else text
-    for idx, line in enumerate(clean.splitlines(), start=1):
-        stripped = re.sub(r"--.*$", "", line).strip()
-        m = re.match(r"^([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.+)$", stripped)
-        if m:
-            key, val_raw = m.group(1), m.group(2).strip().rstrip(",;")
-            line_map.setdefault(key, idx)
-            if val_raw == "true":
-                fields[key] = True
-            elif val_raw == "false":
-                fields[key] = False
-            elif val_raw == "nil":
-                fields[key] = None
-            elif re.fullmatch(r"-?\d+", val_raw):
-                fields[key] = int(val_raw)
-            elif re.fullmatch(r"-?\d+\.\d+", val_raw):
-                fields[key] = float(val_raw)
-            elif (val_raw.startswith('"') and val_raw.endswith('"')) or (
-                val_raw.startswith("'") and val_raw.endswith("'")
-            ):
-                fields[key] = val_raw[1:-1]
-            else:
-                fields[key] = val_raw
-
+    skip_to = 0
+    assignment_re = re.finditer(r"(?m)^[ \t]*([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*", clean)
+    for match in assignment_re:
+        if match.start() < skip_to:
+            continue
+        key = match.group(1)
+        line_map.setdefault(key, clean.count("\n", 0, match.start()) + 1)
+        value_start = match.end()
+        eq_count = _match_long_bracket(clean, value_start)
+        if eq_count is not None:
+            content_start = value_start + eq_count + 2
+            close_seq = "]" + "=" * eq_count + "]"
+            close = clean.find(close_seq, content_start)
+            if close >= 0:
+                fields[key] = clean[content_start:close]
+                skip_to = close + len(close_seq)
+                continue
+        line_end = clean.find("\n", value_start)
+        val_raw = (clean[value_start:] if line_end < 0 else clean[value_start:line_end]).strip().rstrip(",;")
+        val_plain = re.sub(r"\s*--.*$", "", val_raw).strip()
+        localized = re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*\s+and\s+(['\"])(.*?)\1\s+or\s+(['\"])(.*?)\3(?:\s*--.*)?", val_raw)
+        if localized:
+            fields[key] = localized.group(4) or localized.group(2)
+        elif val_plain in ("true", "false", "nil"):
+            fields[key] = {"true": True, "false": False, "nil": None}[val_plain]
+        elif re.fullmatch(r"-?\d+(?:\.\d+)?", val_plain):
+            fields[key] = float(val_plain) if "." in val_plain else int(val_plain)
+        elif (quoted := re.fullmatch(r"(['\"])(.*?)\1(?:\s*--.*)?", val_raw)):
+            fields[key] = quoted.group(2)
+        else:
+            fields[key] = val_plain
     # Try sandboxed Lua 5.1 evaluation if lupa is present for richer fields
     try:
         import lupa  # type: ignore
@@ -1233,6 +1260,9 @@ def _parse_modinfo_fields(text: str) -> tuple[dict[str, Any], dict[str, int]]:
         pass
 
     return fields, line_map
+
+
+parse_modinfo_fields = _parse_modinfo_fields
 
 
 def lint_modinfo(mod_root: Path) -> list[LintIssue]:
@@ -1781,10 +1811,15 @@ def lint_target(
         "warning": sum(1 for i in issues if i.severity == "warning"),
         "info": sum(1 for i in issues if i.severity == "info"),
     }
-    passed = counts["error"] == 0 and (not strict or counts["warning"] == 0)
-
-    return {
+    failed = counts["error"] > 0 or (strict and counts["warning"] > 0)
+    unavailable = syntax_checker.backend_name == "builtin-lexer-fallback"
+    passed = not failed and not unavailable
+    status = "FAIL" if failed else "UNKNOWN" if unavailable else "PASS"
+    code = "LINT_FAIL" if failed else "SYNTAX_BACKEND_UNAVAILABLE" if unavailable else "LINT_PASS"
+    result = {
         "ok": passed,
+        "status": status,
+        "code": code,
         "strict": strict,
         "target": str(target_path),
         "syntax_backend": syntax_checker.backend_name,
@@ -1794,11 +1829,17 @@ def lint_target(
         "counts": counts,
         "issues": [i.to_dict() for i in issues],
     }
+    if unavailable and not failed:
+        result["hint"] = "install lupa or luac to enable strict Lua syntax verification"
+    return result
 
 
 def _format_human_report(result: dict[str, Any]) -> str:
+    status = result.get("status", "PASS" if result.get("ok") else "FAIL")
     lines = [
-        f"DST Lint Result: {'PASS' if result['ok'] else 'FAIL'}",
+        f"DST Lint Result: {status}",
+        f"Code: {result.get('code', 'LINT_PASS' if result.get('ok') else 'LINT_FAIL')}",
+        *([f"Hint: {result['hint']}"] if result.get("hint") else []),
         f"Target: {result['target']}",
         f"Syntax Backend: {result['syntax_backend']} ({result['syntax_check_level']})",
         f"Scripts Zip: {result['scripts_zip'] or 'not found (vanilla component check skipped)'}",
@@ -1859,7 +1900,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     else:
         print(_format_human_report(result))
 
-    return 0 if result["ok"] else 1
+    return 0 if result.get("status") == "PASS" else 2 if result.get("status") == "UNKNOWN" else 1
 
 
 if __name__ == "__main__":

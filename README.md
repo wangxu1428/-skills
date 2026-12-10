@@ -38,7 +38,19 @@ python dst.py lint ./build/my_hud --strict --json
 | 崩溃 | 自己翻几千行日志 | 找出第一条真正的报错并说明原因（`doctor`）；多 Mod 冲突扫描（`radar`） |
 | 发布 | 手写 `workshop.vdf`，容易把日志一起传上去 | 先预演、自动剔除开发文件，确认后才上传（`publish`） |
 
-离线对照基准 `python dst.py bench --mock --markdown`：24 道题里，直接整文件生成 0/24 通过（72 条严格检查问题），只改模板预留位置 24/24 通过。
+## 安装与离线检查
+
+```bash
+python -m pip install -r requirements.txt
+```
+
+核心依赖为 `lupa>=2.0`，用于 Lua 5.1 语法解析及离线客户端沙箱。无网络安装时可预先准备匹配平台和 Python 版本的 `lupa` wheel；没有可用 wheel 时，语法检查可使用系统 `luac` 后端。缺少 `lupa`/`luac` 时，Lua 语法检查会返回 `UNKNOWN`；缺少本地 DST `scripts.zip` 时，源码图查询会返回 `UNKNOWN`；缺少专服或 Steam 客户端时，对应服务器或真机检查会返回 `UNKNOWN`。这些情况不会被报告为 `PASS`。
+
+## Wave 3.1 闭卷实测基准参考
+
+`runs/wave3_1_eval/sol_exam_ledger.json` 记录候选模型 `gpt-6.2-sol` 的闭卷运行，`repo_sample_exposed: false`；总消耗 18,121 Tokens（输入 5,793、输出 12,328），串行 3 轮、5 次 LLM 调用。账本记录真实 Prefab 无头专服 Smoke 为 17/17 全绿，服务器 Scenario 没有 Lua 报错；本地 Steam `client-live` 真机验收通过。原始账本和独立审查意见可在 [`runs/wave3_1_eval/`](./runs/wave3_1_eval/) 查看。
+
+审查文件 [`astra_examiner_verdict.md`](./runs/wave3_1_eval/astra_examiner_verdict.md) 给出 `CONDITIONAL_PASS`：功能、服务端 RPC、17/17 prefab smoke 与可观察的 BuffHud netvar 跳变有证据支持，但账本 `feature_fill.metrics.slots_retried: 0` 与 `local_retry_triggers: 1` 及第 5 次 `server_local_retry` 调用存在未解释的不一致，因此不能据此宣称无条件 PASS。
 
 ## 内容一览
 

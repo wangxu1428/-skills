@@ -359,6 +359,8 @@ def _verify_static_lint(
 ) -> VerifyResult:
     lint = _module("dst_lint", "dst_lint.py")
     lint_result = lint.lint_target(root, game_home=game_home, strict=True)
+    if lint_result.get("status") == "UNKNOWN":
+        return VerifyResult(passed=False, stage="static_lint", error_msg=lint_result.get("hint") or lint_result.get("code", "lint result unknown"), raw=lint_result)
     if lint_result.get("ok"):
         return VerifyResult(passed=True, stage="static_lint", raw=lint_result)
     issues = lint_result.get("issues") or []
@@ -499,6 +501,7 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
     rounds_log: list[dict] = []
     last_error = ""
     last_verify_results: list[dict[str, Any]] = []
+    unknown_lint = False
     max_rounds = max(1, min(int(max_rounds), 3))
     max_runtime_repairs = max(0, int(max_runtime_repairs))
     runtime_failures = 0
@@ -545,9 +548,13 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
             failed_vr: VerifyResult | None = None
             for verifier_fn in pipeline:
                 vr = verifier_fn(root, current_line_map, game_home=game_home)
-                verify_outcomes.append(vr)
                 if vr.stage == "static_lint":
                     lint_result = vr.raw
+                    if vr.raw.get("status") == "UNKNOWN":
+                        unknown_lint = True
+                        vr = VerifyResult(passed=False, stage=vr.stage, slot_id=vr.slot_id, line_no=vr.line_no,
+                                          error_msg=vr.error_msg or vr.raw.get("hint") or vr.raw.get("code", "lint result unknown"), raw=vr.raw)
+                verify_outcomes.append(vr)
                 if not vr.passed:
                     failed_vr = vr
                     break
@@ -583,6 +590,8 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
                 "lint_result": lint_result,
                 "verify_results": last_verify_results,
             })
+            if unknown_lint:
+                break
             if failed_vr.stage == "runtime_server":
                 runtime_failures += 1
                 if runtime_failures > max_runtime_repairs:
@@ -611,7 +620,8 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
         pass
     return {
         "ok": False,
-        "status": "NEEDS_REVIEW",
+        "status": "UNKNOWN" if unknown_lint else "NEEDS_REVIEW",
+        **({"code": "SYNTAX_BACKEND_UNAVAILABLE", "hint": (lint_result or {}).get("hint", "install lupa or luac to enable strict Lua syntax verification")} if unknown_lint else {}),
         "rounds_used": rounds_used,
         "modified_files": [],
         "rounds_log": rounds_log,
@@ -776,20 +786,25 @@ def _verify_feature_file(mod_dir: Path, feature_id: str, verifier=None) -> tuple
     if verifier is not None:
         result = verifier(mod_dir, feature_id)
         if isinstance(result, dict):
+            if result.get("status") == "UNKNOWN":
+                return False, str(result.get("code") or result.get("hint") or "verification result unknown")
             return bool(result.get("ok", result.get("passed", False))), str(result.get("error", "verification failed"))
         if hasattr(result, "passed"):
+            raw = getattr(result, "raw", {})
+            if getattr(result, "status", None) == "UNKNOWN" or isinstance(raw, dict) and raw.get("status") == "UNKNOWN":
+                return False, str(raw.get("code", "verification result unknown"))
             return bool(result.passed), str(getattr(result, "error_msg", "verification failed"))
         return result is not False, "verification failed"
     lint = _module("dst_lint", "dst_lint.py")
     result = lint.lint_target(mod_dir, strict=True)
+    if result.get("status") == "UNKNOWN":
+        return False, str(result.get("code") or result.get("hint") or "verification result unknown")
     rel_path = f"scripts/modules/{feature_id}.lua"
     issues = [item for item in result.get("issues", []) if _feature_file_matches(item.get("file"), rel_path)
               and item.get("severity", "error") == "error"]
     if issues:
         first = issues[0]
         return False, f"{first.get('code', 'LINT_ERROR')}: {first.get('message', 'module lint failed')}"
-    if not result.get("ok") and not result.get("issues"):
-        return False, "strict lint failed without a reported issue"
     return True, ""
 
 
@@ -839,13 +854,18 @@ def repair_feature_module(mod_dir: Path, feature_id: str, findings: Sequence[dic
             if passed:
                 return {"feature_id": feature_id, "rel_path": rel_path, "status": "PASS", "ok": True,
                         "attempts": attempt, "prompt_bytes": prompt_bytes, "llm_calls": llm_calls, "code": code}
+            if "SYNTAX_BACKEND_UNAVAILABLE" in reason:
+                last_error = reason
+                break
             raise ValueError(reason)
         except Exception as exc:
             last_error = str(exc)
             active_findings.insert(0, {"file": rel_path, "code": "FEATURE_MODULE_REPAIR_ERROR", "severity": "error",
                                        "line": 1, "message": last_error})
     _atomic_write(path, original)
-    return {"feature_id": feature_id, "rel_path": rel_path, "status": "FAIL", "ok": False,
+    unknown = "SYNTAX_BACKEND_UNAVAILABLE" in last_error
+    return {"feature_id": feature_id, "rel_path": rel_path, "status": "UNKNOWN" if unknown else "FAIL", "ok": False,
+            "code": "SYNTAX_BACKEND_UNAVAILABLE" if unknown else "FEATURE_MODULE_REPAIR_FAILED",
             "attempts": attempts, "prompt_bytes": prompt_bytes, "llm_calls": llm_calls, "error": last_error}
 
 
@@ -894,9 +914,11 @@ def run_feature_slot_repairs(mod_dir: Path, findings: Sequence[dict[str, Any]], 
         run_store.save_telemetry(run_id, telemetry)
     total_prompt_bytes = sum(per_slot_prompt_bytes.values())
     failed = [result for result in repairs.values() if not result["ok"]]
-    status = "FAIL" if failed else ("PASS" if affected or not findings else "UNKNOWN")
+    unknown = any(result.get("status") == "UNKNOWN" for result in repairs.values())
+    status = "FAIL" if any(result.get("status") == "FAIL" for result in failed) else "UNKNOWN" if unknown else ("PASS" if affected or not findings else "UNKNOWN")
+    code = "FEATURE_SLOT_REPAIR_FAILED" if status == "FAIL" else "SYNTAX_BACKEND_UNAVAILABLE" if unknown else "OK"
     return _module("dst_envelope", "dst_envelope.py").make_envelope(
-        tool="dst_feature_slot_repairs", status=status, code="FEATURE_SLOT_REPAIR_FAILED" if failed else "OK",
+        tool="dst_feature_slot_repairs", status=status, code=code,
         summary=f"Processed {len(affected)} of {len(modules)} feature modules (workers={workers}).", workspace=root,
         run_id=run_id, findings=findings, artifacts={"repairs": repairs},
         metrics={**telemetry, "prompt_bytes_total": total_prompt_bytes, "whole_pack_prompt_bytes": whole_bytes,

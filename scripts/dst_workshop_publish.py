@@ -32,13 +32,36 @@ EXCLUDED_NAMES = {
 EXCLUDED_SUFFIXES = {".bak", ".key", ".pem", ".log", ".pyc", ".pdb", ".lib", ".obj", ".exp", ".ilk", ".dll"}
 
 
+def _lua_literal(source: str) -> tuple[str | None, str]:
+    source = source.lstrip()
+    match = re.match(r"(?s)^(?:'((?:\\.|[^'\\])*)'|\"((?:\\.|[^\"\\])*)\"|\[(=*)\[(.*?)\]\3\])", source)
+    if not match:
+        return None, source
+    raw = next((value for value in match.groups()[:2] if value is not None), match.group(4))
+    if match.group(3) is not None and raw.startswith(("\r\n", "\n", "\r")):
+        raw = raw[2:] if raw.startswith("\r\n") else raw[1:]
+    value = raw if match.group(3) is not None else re.sub(r"\\(.)", lambda escaped: {"n": "\n", "r": "\r", "t": "\t"}.get(escaped.group(1), escaped.group(1)), raw)
+    return value, source[match.end():]
+
+
 def _regex_lua_info(source: str) -> dict[str, Any]:
     """Conservative fallback for direct literal top-level modinfo assignments."""
     result: dict[str, Any] = {}
     for key in ("name", "description", "author", "version", "icon_atlas", "icon"):
-        match = re.search(r"(?m)^\s*" + re.escape(key) + r"\s*=\s*(['\"])((?:\\.|(?!\1).)*)\1", source)
-        if match:
-            result[key] = re.sub(r"\\(.)", lambda escaped: {"n": "\n", "r": "\r", "t": "\t"}.get(escaped.group(1), escaped.group(1)), match.group(2))
+        match = re.search(r"(?m)^\s*" + re.escape(key) + r"\s*=\s*", source)
+        if not match:
+            continue
+        rhs = source[match.end():].lstrip()
+        localized = re.match(r"is_zh\s+and\b", rhs)
+        if localized:
+            rhs = rhs[localized.end():]
+        value, tail = _lua_literal(rhs)
+        if value is not None:
+            if re.match(r"\s*or\b", tail):
+                english, _ = _lua_literal(re.sub(r"^\s*or\b", "", tail, count=1))
+                if english is not None and english.strip():
+                    value = english
+            result[key] = value
     match = re.search(r"(?m)^\s*api_version\s*=\s*(\d+)\b", source)
     if match:
         result["api_version"] = int(match.group(1))
@@ -144,7 +167,7 @@ def _run_audit(script: Path, args: list[str], mod_dir: Path) -> tuple[bool, str]
 
 
 def preflight_check(mod_dir: str | Path, *, preview: str | Path | None = None, skip_lint: bool = False,
-                    skip_assets: bool = False, auto_preview: bool = False) -> dict[str, Any]:
+                    skip_assets: bool = False, auto_preview: bool = False, dry_run: bool = False) -> dict[str, Any]:
     mod = Path(mod_dir).expanduser().resolve()
     result: dict[str, Any] = {"ok": False, "mod_dir": str(mod), "errors": [], "warnings": [], "info": []}
     errors: list[str] = result["errors"]
@@ -154,19 +177,29 @@ def preflight_check(mod_dir: str | Path, *, preview: str | Path | None = None, s
     values, parse_error = _lua_info(mod)
     if parse_error:
         errors.append(parse_error)
-    for key in ("name", "description", "author", "version", "api_version", "dst_compatible", "icon_atlas", "icon"):
+    for key in ("name", "description", "author", "version", "api_version", "dst_compatible"):
         if key not in values or values[key] in (None, ""):
             errors.append(f"modinfo.lua is missing required field: {key}")
     if values.get("api_version") != 10:
         errors.append("modinfo.lua api_version must equal 10")
     if values.get("dst_compatible") is not True:
         errors.append("modinfo.lua dst_compatible must be true")
-    for key in ("icon_atlas", "icon"):
-        if values.get(key):
-            icon_path = _safe_mod_path(mod, str(values[key]))
-            if icon_path is None or not icon_path.is_file():
-                errors.append(f"{key} file does not exist within mod_dir: {values[key]}")
+    icon_keys = ("icon_atlas", "icon")
+    info_source = (mod / "modinfo.lua").read_text(encoding="utf-8-sig", errors="replace") if (mod / "modinfo.lua").is_file() else ""
+    declared_icons = [key for key in icon_keys if re.search(r"(?m)^\s*" + key + r"\s*=", info_source)]
+    if not declared_icons:
+        result["warnings"].append("modinfo.lua omits optional icon_atlas/icon")
+    else:
+        for key in icon_keys:
+            if not values.get(key):
+                errors.append(f"modinfo.lua is missing required field: {key}")
+            else:
+                icon_path = _safe_mod_path(mod, str(values[key]))
+                if icon_path is None or not icon_path.is_file():
+                    errors.append(f"{key} file does not exist within mod_dir: {values[key]}")
     preview_path = Path(preview).expanduser().resolve() if preview else mod / "preview.jpg"
+    if preview is None and not preview_path.is_file() and (mod / "preview.png").is_file():
+        preview_path = mod / "preview.png"
     if auto_preview:
         if not preview_path.exists():
             icon_candidates = (mod / "modicon.png", mod / "images" / "modicon.png")
@@ -187,9 +220,26 @@ def preflight_check(mod_dir: str | Path, *, preview: str | Path | None = None, s
     result["excluded_junk"] = _junk_items(mod)
     script_dir = Path(__file__).resolve().parent
     if not skip_lint:
-        ok, output = _run_audit(script_dir / "dst_lint.py", ["--strict"], mod)
-        if not ok:
+        ok, output = _run_audit(script_dir / "dst_lint.py", ["--strict", "--json"], mod)
+        try:
+            lint_result = json.loads(output)
+        except (TypeError, ValueError):
+            lint_result = None
+        counts = lint_result.get("counts", {}) if isinstance(lint_result, dict) else {}
+        if isinstance(lint_result, dict):
+            error_count = counts.get("error", 0) if isinstance(counts, dict) else 0
+            warning_count = counts.get("warning", 0) if isinstance(counts, dict) else 0
+            status = str(lint_result.get("status", "")).upper()
+        else:
+            count_match = re.search(r"Errors:\s*(\d+)\s*\|\s*Warnings:\s*(\d+)", output, re.I)
+            error_count, warning_count = (int(value) for value in count_match.groups()) if count_match else (0, 0)
+            status = "FAIL" if re.search(r"DST Lint Result:\s*FAIL", output, re.I) else "UNKNOWN" if re.search(r"\bUNKNOWN\b", output, re.I) else ""
+        unknown = status == "UNKNOWN" or "SYNTAX_BACKEND_UNAVAILABLE" in output or "builtin-lexer-fallback" in output
+        if status == "FAIL" or error_count > 0 or warning_count > 0 or (not ok and not unknown):
             errors.append("Strict lint failed: " + output)
+        elif unknown:
+            message = "Strict lint syntax backend is unavailable; accepted for dry-run only."
+            (result["warnings"] if dry_run else errors).append(message)
     else:
         result["warnings"].append("Strict lint explicitly skipped")
     if not skip_assets:
@@ -285,12 +335,18 @@ def publish(mod_dir: str | Path, *, dry_run: bool = True, confirm_publish: bool 
             steamcmd: str | None = None, **options: Any) -> dict[str, Any]:
     if not dry_run and (not confirm_publish or not steam_user):
         raise ValueError("Live publishing requires --confirm-publish and --steam-user")
-    check = preflight_check(mod_dir, preview=options.get("preview"), auto_preview=options.get("auto_preview", False),
+    preview = options.get("preview")
+    auto_preview = options.get("auto_preview", False)
+    mod = Path(mod_dir).expanduser()
+    if dry_run and preview is None and not (mod / "preview.jpg").is_file() and not (mod / "preview.png").is_file():
+        auto_preview = True
+    check = preflight_check(mod_dir, preview=preview, auto_preview=auto_preview, dry_run=dry_run,
                             skip_lint=options.get("skip_lint", False), skip_assets=options.get("skip_assets", False))
     if not check["ok"]:
         return {"ok": False, "preflight": check}
     bundle_options = {k: v for k, v in options.items() if k in {
         "preview", "title", "description", "changenote", "visibility", "published_id", "staging_parent", "auto_preview"}}
+    bundle_options["auto_preview"] = auto_preview
     bundle_options.update(skip_lint=True, skip_assets=True)
     bundle = prepare_publish_bundle(mod_dir, **bundle_options)
     exe = discover_steamcmd(steamcmd)

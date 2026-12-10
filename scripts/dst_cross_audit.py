@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 """DST cross-file contract auditor and mod-local symbol graph (stdlib only).
 
 Six audits over every ``.lua`` file in a mod (``.git``/``tests``/``native``/``dist``/
