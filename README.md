@@ -63,7 +63,7 @@ python dst.py lint ./build/my_hud --strict --json
 </details>
 
 <details>
-<summary><b>全部 24 条命令</b>（<code>python dst.py --help</code>）</summary>
+<summary><b>全部 27 条命令</b>（<code>python dst.py --help</code>）</summary>
 
 | 命令 | 作用 |
 | :--- | :--- |
@@ -90,6 +90,9 @@ python dst.py lint ./build/my_hud --strict --json
 | `native` | 可选的 x64 DLL 检查、编译和加载验证 |
 | `studio` | 打开本地可视化 Mod 工坊 |
 | `bench` | 离线或指定模型的生成质量对照基准 |
+| `compile-spec` | 用一份规格 JSON/YAML 在隔离区编译整套 Mod 并做静态熔断 |
+| `transact` | 事务流水线：编译规格、确定性自动修复并分级验收 |
+| `verify-gate` | 对现有 Mod 执行零进程静态熔断与分级门禁验收 |
 
 </details>
 
@@ -103,7 +106,7 @@ python dst.py lint ./build/my_hud --strict --json
 | `cross-audit` / `atlas` / `scml` / `client-test` / `publish` | 自动化测试通过 |
 | 无头专服 `scenario --with-smoke` | 已在本机 DST 专服实跑通过：一次开服刷出全部物品并跑完剧本，0 个 Lua 报错 |
 | 可视化工坊 | 单元测试和浏览器点击测试通过 |
-| `client-live` 真机验收 | 需本机 Steam + DST，由你自己运行；未运行时报 `UNKNOWN` |
+| `client-live` 真机验收 | 已在本机 Steam + DST 真机实跑通过（隔离专服 + 图形客户端自动验收，0 Lua 报错、0 临时残留，自动出关键帧拼图）；未配置本机环境时报 `UNKNOWN` |
 | 缺少依赖时 | 没装专服、`lupa`、`scml.exe` 或编译器时，对应检查报 `UNKNOWN` |
 
 运行测试：`python -m unittest discover -s tests -v`。完整原生编译测试需设置 `DST_CPP_COMPILER` 指向本机 C++ 编译器。
