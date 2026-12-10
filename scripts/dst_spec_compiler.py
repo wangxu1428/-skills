@@ -333,6 +333,8 @@ def _station_lua(mod_id: str, stations: list[dict[str, Any]]) -> str:
             f"STRINGS.UI.CRAFTING_FILTERS[filter_{unit['id']}] = {_lua(en)}",
             f'AddPrototyperDef({_lua(prefab)}, {{ icon_atlas = "images/crafting_menu_icons.xml", icon_image = "station_crafting_table.tex", is_crafting_station = false, action_str = "USE", filter_text = {_lua(en)} }})',
             f"STRINGS.NAMES[G.string.upper({_lua(prefab)})] = {_lua(zh)}",
+            f"AddRecipe2({_lua(prefab)}, {{ G.Ingredient('boards', 2), G.Ingredient('cutstone', 2) }}, G.TECH.SCIENCE_ONE, {{ placer = {_lua(prefab + '_placer')}, min_spacing = 2, atlas = 'images/inventoryimages3.xml', image = 'researchlab.tex' }}, {{ 'STRUCTURES' }})",
+            f"STRINGS.RECIPE_DESC[G.string.upper({_lua(prefab)})] = {_lua(en)}",
         ]
     return "\n".join(rows) + "\n"
 def _container_lua(mod_id: str, units: list[dict[str, Any]]) -> str:
@@ -407,12 +409,14 @@ def _rpc_files(mod_id: str, rpcs: list[dict[str, Any]], has_buff: bool, default_
         feat = rpc.get("handler_feature")
         bt = rpc.get("buff_trigger")
         body = ["    if player == nil or not player:IsValid() then return end"]
+        if has_buff:
+            body.append(f'    local BuffHud = require("{mod_id}_buff_hud"); BuffHud.AttachNetvar(player)')
         if isinstance(feat, str) and IDENT_RE.fullmatch(feat):
             body.append(f'    local mod = require("modules/{feat}"); if mod ~= nil and type(mod.OnRPC) == "function" then mod.OnRPC(player, ...) end')
         if has_buff and (bt or not feat):
             bname = bt.get("name", key) if isinstance(bt, dict) else (bt if isinstance(bt, str) and bt else key)
             bdur = float(bt.get("duration", default_dur)) if isinstance(bt, dict) else default_dur
-            body.append(f'    local BuffHud = require("{mod_id}_buff_hud"); BuffHud.AttachNetvar(player); BuffHud.Apply(player, {_lua(bname)}, {bdur})')
+            body.append(f'    if BuffHud.GetRemaining(player) <= 0 then BuffHud.Apply(player, {_lua(bname)}, {bdur}) end')
         elif not feat:
             body.append(f'    player[{_lua("_" + mod_id + "_rpc_hits")}] = (player[{_lua("_" + mod_id + "_rpc_hits")}] or 0) + 1')
         handlers += [f"handlers[{_lua(key)}] = function(player, ...)", *body, "end"]
@@ -456,8 +460,9 @@ def _scenario(spec: dict[str, Any], prefabs: list[str]) -> str:
     for unit in spec.get("stations", []):
         prefab = _prefab_id(mod_id, unit["id"])
         rows += [f"SCENARIO.step({_lua('station prototyper ' + prefab)}, function()",
-                 f"    local inst = SCENARIO.spawn({_lua(prefab)})",
-                 '    SCENARIO.assert(inst.components.prototyper ~= nil and inst.components.workable ~= nil)',
+                 f"    local prefab, placer = {_lua(prefab)}, {_lua(prefab + '_placer')}; local all_recipes = GLOBAL.rawget(GLOBAL, 'AllRecipes')",
+                 "    local inst = SCENARIO.spawn(prefab)",
+                 '    SCENARIO.assert(inst.components.prototyper ~= nil and inst.components.workable ~= nil and all_recipes ~= nil and all_recipes[prefab] ~= nil and all_recipes[prefab].placer == placer)',
                  '    inst:PushEvent("onopen", {}); inst:PushEvent("onclose", nil)', "    inst:Remove()", "end)"]
     for unit in spec.get("containers", []):
         prefab = _prefab_id(mod_id, unit["id"])

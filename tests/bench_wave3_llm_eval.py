@@ -51,7 +51,7 @@ Build an original, multiplayer-safe Don't Starve Together (DST) mod meeting ALL 
 7. 3 Feature Modules (features[0..2]) wired to REAL game targets via attach_target (NO island CLASSIFIED prefabs, NO empty AttachServer stubs!):
    - Feature 1 ("ember_ward_aura", attach_target: "player", components: ["health"], events: ["onremove"]): runs on players; registers a safe periodic task (DoPeriodicTask) that checks inst:IsValid(), increments ward charges, safely restores/clears any health modifier on "onremove", and exports M.OnRPC(player, ...) calling BuffHud.Apply + updating state.
    - Feature 2 ("station_lid_cycle", attach_target: "station", components: ["prototyper", "workable"], events: ["onopen", "onclose", "onremove"]): wired directly into the custom crafting station prefab; tracks open/close state with a delayed DoTaskInTime reset timer, cancels timer and removes ALL event callbacks (including its own onremove callback) cleanly on "onremove", nil-checks dynamic event payloads.
-   - Feature 3 ("combat_spark_proc", attach_target: "item:<one_of_your_weapon_ids>", components: ["combat", "health"], events: ["onhitother", "attacked", "onremove"]): wired directly onto one of your generated weapon items via AddPrefabPostInit; listens to combat/equip events with strict nil-guards on dynamic data tables, enforces cooldown via GetTime(), optionally triggers BuffHud.Apply on owner when valid, and cleans up callbacks on "onremove".
+   - Feature 3 ("combat_spark_proc", attach_target: "item:<one_of_your_weapon_ids>", components: ["combat", "health"], events: ["equipped", "unequipped", "onhitother", "attacked", "onremove"]): wired directly onto one generated weapon via AddPrefabPostInit; listens for equipped/unequipped on the weapon, attaches onhitother/attacked callbacks to the equipped owner (including an already-equipped inventoryitem.owner during AttachServer), validates data is a table with non-nil target/attacker, enforces a 1.0s GetTime() cooldown, increments inst._spark_procs, applies BuffHud.Apply(owner, 'combat_spark', 12) for a valid owner, and removes owner and weapon callbacks on onremove.
 8. Enable generate_scenario = true so automated server scenario verification covers all 17 real prefabs (15 items + 1 station + 1 container), container dual-branch itemtestfn, real entity feature wiring, and real RPC -> BuffHud.Apply netvar 0 -> >0 jump.
 """.strip()
 
@@ -109,10 +109,11 @@ FEATURE_SPECS_ROUND2 = {
     "combat_spark_proc": (
         "Implement real DST server-side logic in scripts/modules/combat_spark_proc.lua (keep the honest locator header and Bound attach_target comment intact). "
         "This module is wired directly onto a generated weapon item prefab (attach_target='item:<weapon_id>'). In M.AttachServer(inst): guard inst ~= nil and inst:IsValid(), "
-        "initialize inst._spark_procs = 0 and inst._spark_last_t = -999; listen to 'onhitother' and 'attacked' with strict nil-checks on dynamic data (type(data) == 'table'), "
-        "enforce 1.0s cooldown using GetTime(), increment inst._spark_procs, and if inst.components and inst.components.inventoryitem and inst.components.inventoryitem.owner is valid "
-        "safely trigger BuffHud.Apply(owner, 'combat_spark', 12) via the exposed BuffHud helper path shown in the header! Register 'onremove' to RemoveEventCallback for 'onhitother', "
-        "'attacked', and its own 'onremove' callback. Export M.GetProcCount(inst). Keep M.AttachClient(inst) client-safe. Return ONLY JSON {\"code\": \"<full lua file>\"}."
+        "initialize inst._spark_procs = 0 and inst._spark_last_t = -999; register 'equipped', 'unequipped', and 'onremove' callbacks on the weapon inst. "
+        "AttachServer must also attach listeners immediately if inst.components.inventoryitem.owner already exists and is valid. On 'equipped', attach 'onhitother' and 'attacked' callbacks to the valid equipped owner; "
+        "on 'unequipped', remove both owner callbacks. For onhitother, require type(data) == 'table' and data.target ~= nil; for attacked, require type(data) == 'table' and data.attacker ~= nil. "
+        "Use GetTime() to enforce a 1.0s cooldown, increment inst._spark_procs for each accepted event, and call BuffHud.Apply(owner, 'combat_spark', 12) when owner is valid via the exposed BuffHud helper path shown in the header. "
+        "On weapon 'onremove', remove both owner listeners and the weapon's 'equipped', 'unequipped', and own 'onremove' callbacks. Export M.GetProcCount(inst). Keep M.AttachClient(inst) client-safe. Return ONLY JSON {\"code\": \"<full lua file>\"}."
     ),
 }
 
@@ -329,13 +330,35 @@ SCENARIO.step("wired station feature station_lid_cycle on real station prefab", 
 end)
 SCENARIO.step("wired weapon feature combat_spark_proc on real weapon prefab", function()
     local mod = GLOBAL.require("modules/combat_spark_proc")
+    local buff = GLOBAL.require("{mod_id}_buff_hud")
+    local owner = GLOBAL.CreateEntity(); owner.entity:AddTransform(); owner.entity:AddAnimState(); owner.entity:AddNetwork()
+    owner:AddComponent("health"); owner:AddComponent("combat"); owner:AddComponent("inventory")
+    buff.AttachNetvar(owner)
+    local target = GLOBAL.CreateEntity(); target.entity:AddTransform(); target.entity:AddNetwork()
+    target:AddComponent("health"); target:AddComponent("combat")
     local inst = SCENARIO.spawn("{weapon_prefab}")
     SCENARIO.assert(inst ~= nil and inst.components.weapon ~= nil)
     if inst.components.health == nil then inst:AddComponent("health") end
-    inst:PushEvent("onhitother", {{ target = nil }})
-    inst:PushEvent("attacked", nil)
-    SCENARIO.assert(type(mod.GetProcCount) == "function" and mod.GetProcCount(inst) >= 1)
+    owner.components.inventory:Equip(inst)
+    owner:PushEvent("onhitother", nil)
+    SCENARIO.assert(type(mod.GetProcCount) == "function" and mod.GetProcCount(inst) == 0)
+    owner:PushEvent("onhitother", {{ target = target }})
+    local procs_after_hit = mod.GetProcCount(inst)
+    SCENARIO.assert(procs_after_hit >= 1)
+    owner:PushEvent("onhitother", {{ target = target }})
+    SCENARIO.assert(mod.GetProcCount(inst) == procs_after_hit)
+    local owner_buff_after = buff.GetRemaining(owner)
+    SCENARIO.assert(owner_buff_after > 0)
+    inst._spark_last_t = -999
+    owner:PushEvent("attacked", {{ attacker = target }})
+    SCENARIO.assert(mod.GetProcCount(inst) >= 2)
+    local procs = mod.GetProcCount(inst)
+    print(string.format("[DST_BUFF_SYNC_PROOF] feature=combat_spark_proc owner_buff_after=%d procs=%d", owner_buff_after, procs))
+    owner.components.inventory:Unequip(GLOBAL.EQUIPSLOTS.HANDS)
     inst:Remove()
+    buff.ClearAll(owner)
+    owner:Remove()
+    target:Remove()
 end)
 '''
     scen.write_text(scen.read_text(encoding="utf-8").rstrip() + "\n" + extra.lstrip(), encoding="utf-8")
@@ -407,9 +430,15 @@ def run_wave3_eval(*, eval_root: Path, sol_effort: str = "high", astra_effort: s
             err_slice = json.dumps(compile_env.get("findings", [])[:6], ensure_ascii=False)
         except Exception as exc:
             err_slice = f"JSON/compile error: {exc}"
+        prev_draft = str(resp.get("content") or "").strip()
         spec_prompt = (
+            f"{FIXED_BENCHMARK_CONTRACT}\n\n"
+            f"{COMPACT_SPEC_SCHEMA_GUIDE}\n\n"
+            f"Previous draft JSON:\n{prev_draft}\n\n"
             f"Previous spec failed validation/staging with these findings:\n{err_slice}\n\n"
-            f"Fix ONLY these issues and output the complete corrected JSON spec.\n{COMPACT_SPEC_SCHEMA_GUIDE}"
+            "Fix ONLY these issues in the previous draft while preserving ALL contract requirements "
+            "(15 items by category, 1 station, 4x3 container, 1 buff_hud, 1 server RPC, and exact 3 features: "
+            "ember_ward_aura, station_lid_cycle, combat_spark_proc). Output the complete corrected JSON spec ONLY."
         )
 
     if compile_env.get("status") not in ("PASS", "NEEDS_REVIEW"):
