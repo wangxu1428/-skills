@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 import importlib.util
 import json
@@ -11,7 +12,8 @@ from pathlib import Path
 import re
 import sys
 import tempfile
-from typing import Any, Callable
+import time
+from typing import Any, Callable, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -619,6 +621,283 @@ def run_slot_agent(mod_dir: Path | None = None, *, spec=None, out_dir=None, inst
         "slot_line_map": initial_line_map,
         "graph_context": graph_ctx,
     }
+
+
+@dataclass(frozen=True, slots=True)
+class FeatureModuleSlot:
+    feature_id: str
+    rel_path: str
+    code: str
+    line_count: int
+    byte_size: int
+
+
+def _feature_file_matches(file_name: Any, rel_path: str) -> bool:
+    value = str(file_name or "").replace("\\", "/")
+    while value.startswith("./"):
+        value = value[2:]
+    return value == rel_path or value.endswith("/" + rel_path)
+
+
+def discover_feature_modules(mod_dir: Path) -> list[FeatureModuleSlot]:
+    root = Path(mod_dir).resolve()
+    module_dir = root / "scripts" / "modules"
+    if not module_dir.is_dir():
+        return []
+    found = []
+    for path in sorted(module_dir.glob("*.lua"), key=lambda p: p.relative_to(root).as_posix()):
+        if path.is_symlink() or root not in path.resolve().parents:
+            continue
+        try:
+            raw = path.read_bytes()
+            code = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        rel = path.relative_to(root).as_posix()
+        found.append(FeatureModuleSlot(path.stem, rel, code, len(code.splitlines()), len(raw)))
+    return found
+
+
+def inject_honest_header(module_path: Path, components: Sequence[str] = (), *, events: Sequence[str] = (),
+                         dynamic_refs: Sequence[str] = (), game_home=None, db_path=None) -> str:
+    graph = _module("dst_graph", "dst_graph.py")
+    header = graph.build_honest_locator_header(components, events=events, dynamic_refs=dynamic_refs,
+                                               game_home=game_home, db_path=db_path)
+    path = Path(module_path)
+    raw = path.read_bytes()
+    text = raw.decode("utf-8")
+    newline = "\r\n" if b"\r\n" in raw else "\n"
+    header = header.replace("\n", newline)
+    pattern = re.compile(r"(?ms)^-- \[DST_HONEST_LOCATOR_BEGIN\][^\n]*(?:\r?\n).*?^-- \[DST_HONEST_LOCATOR_END\][^\n]*(?:\r?\n|$)")
+    matches = list(pattern.finditer(text))
+    if matches:
+        pieces = []
+        cursor = 0
+        for index, match in enumerate(matches):
+            pieces.append(text[cursor:match.start()])
+            if index == 0:
+                pieces.append(header.rstrip("\r\n") + newline)
+            cursor = match.end()
+        pieces.append(text[cursor:])
+        text = "".join(pieces)
+    else:
+        text = header.rstrip("\r\n") + newline * 2 + text.lstrip("\r\n")
+    _atomic_write(path, text.encode("utf-8"))
+    return text
+
+
+def _module_error_slice(item: dict[str, Any], rel_path: str) -> dict[str, Any] | None:
+    if not _feature_file_matches(item.get("file"), rel_path):
+        return None
+    result = {key: item[key] for key in ("code", "severity", "file", "line", "message", "suggestion") if key in item}
+    for key in ("safe_fix_candidates", "candidates"):
+        candidates = item.get(key)
+        if not isinstance(candidates, list):
+            continue
+        kept = [candidate for candidate in candidates if not isinstance(candidate, dict) or
+                not (candidate.get("file") or candidate.get("rel_path") or candidate.get("path")) or
+                _feature_file_matches(candidate.get("file") or candidate.get("rel_path") or candidate.get("path"), rel_path)][:3]
+        if kept:
+            result[key] = kept
+    return result
+
+
+def build_single_module_retry_prompt(target: FeatureModuleSlot, findings: Sequence[dict[str, Any]], *,
+                                     all_modules: Sequence[FeatureModuleSlot] = (), max_findings: int = 3) -> dict[str, Any]:
+    limit = max(0, min(3, int(max_findings)))
+    used = [value for item in findings if (value := _module_error_slice(item, target.rel_path)) is not None][:limit]
+    task = "Repair only the target Lua module. Return JSON with code, or patches containing feature_id and code."
+    payload = {"task": task, "feature_id": target.feature_id, "rel_path": target.rel_path,
+               "code": target.code, "findings": used}
+    prompt = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    modules = list(all_modules) or [target]
+    if not any(module.rel_path == target.rel_path for module in modules):
+        modules.append(target)
+    whole_findings = []
+    for module in modules:
+        slices = [value for item in findings if (value := _module_error_slice(item, module.rel_path)) is not None][:limit]
+        whole_findings.extend(slices)
+    whole_payload = {"task": task, "modules": [{"feature_id": m.feature_id, "rel_path": m.rel_path, "code": m.code} for m in modules],
+                     "findings": whole_findings}
+    whole_bytes = len(json.dumps(whole_payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"))
+    return {"feature_id": target.feature_id, "rel_path": target.rel_path, "prompt": prompt,
+            "prompt_bytes": len(prompt.encode("utf-8")), "whole_pack_prompt_bytes": whole_bytes,
+            "included_files": [target.rel_path],
+            "excluded_files": [m.rel_path for m in all_modules if m.rel_path != target.rel_path],
+            "findings_used": used}
+
+
+def attribute_findings_to_modules(modules: Sequence[FeatureModuleSlot], findings: Sequence[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    attributed = {module.feature_id: [] for module in modules}
+    for item in findings:
+        for module in modules:
+            if _feature_file_matches(item.get("file"), module.rel_path):
+                attributed[module.feature_id].append(item)
+                break
+    return attributed
+
+
+def _parse_feature_code(response: Any, feature_id: str) -> str:
+    value = response.get("content") if isinstance(response, dict) and "content" in response else response
+    if isinstance(response, dict) and response.get("ok") is False:
+        raise ValueError(str(response.get("error") or "LLM request failed"))
+    if isinstance(value, dict):
+        payload = value
+    elif isinstance(value, str):
+        raw = value.strip()
+        fenced = re.search(r"```(?:json)?\s*([\s\S]*?)```", raw, re.I)
+        candidate = fenced.group(1).strip() if fenced else raw
+        try:
+            payload = json.loads(candidate)
+        except json.JSONDecodeError:
+            lua_fence = re.search(r"```lua\s*([\s\S]*?)```", raw, re.I)
+            if not lua_fence:
+                raise ValueError("LLM response must be JSON or a Lua code fence")
+            code = lua_fence.group(1)
+            if not code.strip():
+                raise ValueError("LLM returned empty module code")
+            return code
+    else:
+        raise ValueError("LLM response has no module code")
+    if isinstance(payload, dict) and isinstance(payload.get("code"), str):
+        code = payload["code"]
+    else:
+        patches = payload.get("patches") if isinstance(payload, dict) else None
+        patch = next((p for p in patches or [] if isinstance(p, dict) and p.get("feature_id") == feature_id), None)
+        if patch is None or not isinstance(patch.get("code"), str):
+            raise ValueError("JSON response must contain code for the requested feature_id")
+        code = patch["code"]
+    if not code.strip():
+        raise ValueError("LLM returned empty module code")
+    return code
+
+
+def _verify_feature_file(mod_dir: Path, feature_id: str, verifier=None) -> tuple[bool, str]:
+    if verifier is not None:
+        result = verifier(mod_dir, feature_id)
+        if isinstance(result, dict):
+            return bool(result.get("ok", result.get("passed", False))), str(result.get("error", "verification failed"))
+        if hasattr(result, "passed"):
+            return bool(result.passed), str(getattr(result, "error_msg", "verification failed"))
+        return result is not False, "verification failed"
+    lint = _module("dst_lint", "dst_lint.py")
+    result = lint.lint_target(mod_dir, strict=True)
+    rel_path = f"scripts/modules/{feature_id}.lua"
+    issues = [item for item in result.get("issues", []) if _feature_file_matches(item.get("file"), rel_path)
+              and item.get("severity", "error") == "error"]
+    if issues:
+        first = issues[0]
+        return False, f"{first.get('code', 'LINT_ERROR')}: {first.get('message', 'module lint failed')}"
+    if not result.get("ok") and not result.get("issues"):
+        return False, "strict lint failed without a reported issue"
+    return True, ""
+
+
+def _call_telemetry(slot_id: str, response: Any, wall_ms: int, prompt_bytes: int) -> dict[str, Any]:
+    usage = response.get("usage", {}) if isinstance(response, dict) and isinstance(response.get("usage"), dict) else {}
+    return {
+        "slot_id": slot_id, "prompt_bytes": int(prompt_bytes), "wall_ms": int(wall_ms),
+        "input_tokens": int(usage.get("input_tokens", usage.get("prompt_tokens", response.get("input_tokens", 0) if isinstance(response, dict) else 0))),
+        "output_tokens": int(usage.get("output_tokens", usage.get("completion_tokens", response.get("output_tokens", 0) if isinstance(response, dict) else 0))),
+    }
+
+
+def repair_feature_module(mod_dir: Path, feature_id: str, findings: Sequence[dict[str, Any]], *, llm_fn,
+                          max_retries: int = 2, verifier=None, all_modules=None, profile_id=None,
+                          overrides=None, config_dir=None, instruction: str = "") -> dict[str, Any]:
+    root = Path(mod_dir).resolve()
+    if not feature_id or Path(feature_id).name != feature_id or feature_id in (".", ".."):
+        raise ValueError("invalid feature_id")
+    rel_path = f"scripts/modules/{feature_id}.lua"
+    path = root / rel_path
+    if path.is_symlink() or root not in path.resolve().parents or not path.is_file():
+        raise FileNotFoundError(path)
+    original = path.read_bytes()
+    originals = list(all_modules or discover_feature_modules(root))
+    attempts = min(3, max(1, max(0, int(max_retries)) + 1))
+    prompt_bytes, llm_calls, active_findings, last_error = 0, [], list(findings), ""
+    for attempt in range(1, attempts + 1):
+        current_code = path.read_text(encoding="utf-8")
+        target = FeatureModuleSlot(feature_id, rel_path, current_code, len(current_code.splitlines()), len(current_code.encode("utf-8")))
+        prompt_data = build_single_module_retry_prompt(target, active_findings, all_modules=originals)
+        prompt_text = f"Task: {instruction}\n{prompt_data['prompt']}" if instruction else prompt_data["prompt"]
+        p_bytes = len(prompt_text.encode("utf-8"))
+        prompt_bytes += p_bytes
+        try:
+            messages = [{"role": "system", "content": "Return only a JSON module repair response."},
+                        {"role": "user", "content": prompt_text}]
+            t0 = time.monotonic()
+            response = llm_fn(messages, slot_id=feature_id, profile_id=profile_id, overrides=overrides, config_dir=config_dir,
+                              temperature=0.2, max_tokens=2048, timeout=60.0)
+            llm_calls.append(_call_telemetry(feature_id, response, int((time.monotonic() - t0) * 1000), p_bytes))
+            code = _parse_feature_code(response, feature_id)
+            syntax = _module("dst_lint", "dst_lint.py").LuaSyntaxChecker().check(code, rel_path)
+            if not syntax.ok:
+                raise ValueError(f"LUA_SYNTAX_ERROR line {syntax.line}: {syntax.error}")
+            _atomic_write(path, code.encode("utf-8"))
+            passed, reason = _verify_feature_file(root, feature_id, verifier)
+            if passed:
+                return {"feature_id": feature_id, "rel_path": rel_path, "status": "PASS", "ok": True,
+                        "attempts": attempt, "prompt_bytes": prompt_bytes, "llm_calls": llm_calls, "code": code}
+            raise ValueError(reason)
+        except Exception as exc:
+            last_error = str(exc)
+            active_findings.insert(0, {"file": rel_path, "code": "FEATURE_MODULE_REPAIR_ERROR", "severity": "error",
+                                       "line": 1, "message": last_error})
+    _atomic_write(path, original)
+    return {"feature_id": feature_id, "rel_path": rel_path, "status": "FAIL", "ok": False,
+            "attempts": attempts, "prompt_bytes": prompt_bytes, "llm_calls": llm_calls, "error": last_error}
+
+
+def run_feature_slot_repairs(mod_dir: Path, findings: Sequence[dict[str, Any]], *, llm_fn,
+                             max_retries_per_slot: int = 2, max_workers: int = 3, verifier=None, run_store=None,
+                             run_id=None, feature_instructions: dict[str, str] | None = None, **llm_kwargs) -> dict[str, Any]:
+    root = Path(mod_dir).resolve()
+    modules = discover_feature_modules(root)
+    attributed = attribute_findings_to_modules(modules, findings)
+    if feature_instructions:
+        affected = [m for m in modules if m.feature_id in feature_instructions]
+    else:
+        affected = [m for m in modules if attributed[m.feature_id]]
+    whole_bytes = (build_single_module_retry_prompt(modules[0], findings, all_modules=modules)["whole_pack_prompt_bytes"]
+                   if modules else 0)
+    base_kwargs = dict(llm_kwargs)
+    def call_llm(messages, **kwargs):
+        return llm_fn(messages, **{**base_kwargs, **kwargs})
+    def _run_one(module: FeatureModuleSlot) -> tuple[str, dict[str, Any]]:
+        instr = (feature_instructions or {}).get(module.feature_id, "")
+        res = repair_feature_module(root, module.feature_id, attributed.get(module.feature_id, []), llm_fn=call_llm,
+                                    max_retries=max_retries_per_slot, verifier=verifier, all_modules=modules,
+                                    profile_id=llm_kwargs.get("profile_id"), overrides=llm_kwargs.get("overrides"),
+                                    config_dir=llm_kwargs.get("config_dir"), instruction=instr)
+        return module.feature_id, res
+    workers = max(1, min(int(max_workers), len(affected))) if affected else 1
+    if workers > 1:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            repairs = dict(pool.map(_run_one, affected))
+    else:
+        repairs = dict(_run_one(m) for m in affected)
+    per_slot_prompt_bytes = {fid: int(r.get("prompt_bytes", 0)) for fid, r in repairs.items()}
+    llm_calls = [c for r in repairs.values() for c in r.get("llm_calls", [])]
+    serial_rounds = max((int(r.get("attempts", 0)) for r in repairs.values()), default=0)
+    telemetry = {
+        "slots_total": len(modules), "slots_retried": len(affected), "serial_wall_rounds": serial_rounds,
+        "llm_api_calls_total": len(llm_calls), "per_slot_prompt_bytes": per_slot_prompt_bytes, "llm_calls": llm_calls,
+    }
+    if run_store is not None:
+        if run_id is None:
+            run_id = _module("dst_envelope", "dst_envelope.py").RunStore.create_run_id()
+        run_store.save_telemetry(run_id, telemetry)
+    total_prompt_bytes = sum(per_slot_prompt_bytes.values())
+    failed = [result for result in repairs.values() if not result["ok"]]
+    status = "FAIL" if failed else ("PASS" if affected or not findings else "UNKNOWN")
+    return _module("dst_envelope", "dst_envelope.py").make_envelope(
+        tool="dst_feature_slot_repairs", status=status, code="FEATURE_SLOT_REPAIR_FAILED" if failed else "OK",
+        summary=f"Processed {len(affected)} of {len(modules)} feature modules (workers={workers}).", workspace=root,
+        run_id=run_id, findings=findings, artifacts={"repairs": repairs},
+        metrics={**telemetry, "prompt_bytes_total": total_prompt_bytes, "whole_pack_prompt_bytes": whole_bytes,
+                 "prompt_bytes_saved": whole_bytes - total_prompt_bytes})
+
 
 
 def main(argv=None) -> int:

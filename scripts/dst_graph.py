@@ -22,7 +22,7 @@ from contextlib import closing
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Sequence
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 if str(SCRIPT_DIR) not in sys.path:
@@ -1083,6 +1083,92 @@ def query_event(db_path: Path, event_name: str, limit: int = 200) -> dict[str, A
         "pushers": [dict(r) for r in push_rows],
         "listeners": [dict(r) for r in listen_rows],
     }
+
+
+_DEMOTED_METHODS = frozenset({"OnSave", "OnLoad", "OnRemoveFromEntity", "OnEntitySleep", "OnEntityWake", "GetDebugString", "LongUpdate", "TransferComponent"})
+_HOT_METHOD_PREFIXES = ("Do", "Set", "Get", "Is", "Can", "Add", "Remove", "Has", "Start", "Stop")
+
+
+def build_honest_locator_header(
+    components: Sequence[str] = (),
+    *,
+    events: Sequence[str] = (),
+    dynamic_refs: Sequence[str] = (),
+    keywords: Sequence[str] = (),
+    game_home: str | Path | None = None,
+    db_path: str | Path | None = None,
+    max_methods_per_component: int = 8,
+) -> str:
+    """Build a bounded Lua comment header using only graph database evidence."""
+    lines = ["-- [DST_HONEST_LOCATOR_BEGIN]"]
+    db: Path | None = None
+    try:
+        if db_path is not None and Path(db_path).expanduser().is_file():
+            db = Path(db_path).expanduser().resolve()
+        else:
+            db = resolve_graph_db(game_home=game_home)
+    except Exception:
+        pass
+
+    unknown = "[dynamic/unknown: 须做 nil 判空或按行号核对源码]"
+    for component in components:
+        name = str(component)
+        data: dict[str, Any] = {}
+        if db is not None:
+            try:
+                data = query_component(db, name)
+            except Exception:
+                pass
+        classified = name.lower() == "player_classified"
+        if not data.get("found"):
+            reason = "[dynamic/unknown: 动态挂载/元表项，须做 nil 判空或按行号核对源码]" if classified else unknown
+            lines.append(f"--   {name}: {reason}")
+            continue
+        if data.get("file"):
+            lines.append(f"--   {name}: file {data['file']}")
+        if data.get("replica_file"):
+            lines.append(f"--   {name}: replica_file {data['replica_file']}")
+        kws = tuple(str(k).lower() for k in keywords if str(k).strip())
+        ranked = sorted(
+            data.get("methods", []),
+            key=lambda m: (1 if m["member"] in _DEMOTED_METHODS else 0,
+                           0 if kws and any(k in m["member"].lower() for k in kws) else 1,
+                           0 if m["member"].startswith(_HOT_METHOD_PREFIXES) else 1, int(m.get("line", 0))),
+        )
+        for method in ranked[:max(0, int(max_methods_per_component))]:
+            params = method.get("params") or ""
+            lines.append(
+                f"--   {name}:{method['member']}({params})  -- {method['file']}:L{method['line']}"
+            )
+        if classified:
+            lines.append(f"--   {name}: [dynamic/unknown: 动态挂载/元表项，须做 nil 判空或按行号核对源码]")
+
+    for event in events:
+        name = str(event)
+        if db is not None:
+            try:
+                data = query_event(db, name)
+                sites = [
+                    (direction, site)
+                    for direction, key in (("push", "pushers"), ("listen", "listeners"))
+                    for site in data.get(key, [])
+                ][:3]
+                for direction, site in sites:
+                    lines.append(f"--   {name}: {direction} {site['file']}:L{site['line']}")
+            except Exception:
+                pass
+        lines.append(
+            f"--   {name}: [dynamic/unknown: PushEvent data 载荷为动态表，须做 nil 判空或按行号核对源码]"
+        )
+
+    for ref in dynamic_refs:
+        lines.append(
+            f"--   {ref}: [dynamic/unknown: 动态挂载/元表项，须做 nil 判空或按行号核对源码]"
+        )
+    if components:
+        lines.append("-- [subset shown; inspect component file path above for lifecycle/extra methods]")
+    lines.append("-- [DST_HONEST_LOCATOR_END]")
+    return "\n".join(lines)
 
 
 def query_prefab(db_path: Path, name: str, limit: int = 50) -> dict[str, Any]:

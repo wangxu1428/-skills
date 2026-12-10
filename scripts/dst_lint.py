@@ -1507,6 +1507,46 @@ def _lint_ismastersim_guards(code: str, rel_path: str) -> list[LintIssue]:
     return issues
 
 
+def _lint_itemtestfn_components(code: str, rel_path: str, source_path: str | None = None) -> list[LintIssue]:
+    """Forbid client-unsafe component access in item filters and widget Lua."""
+    lines = code.splitlines()
+    norm = (source_path or rel_path).replace("\\", "/")
+    widgets = "/scripts/widgets/" in "/" + norm.strip("/") + "/"
+    container_context = "containers.params" in code or "ContainerUI.Register" in code
+    if not widgets and not container_context:
+        return []
+
+    issues: list[LintIssue] = []
+    itemtestfn_depth = 0
+    register_depth = 0
+    register_function = False
+    for lineno, line in enumerate(lines, 1):
+        if re.search(r"\bContainerUI\.Register\s*\(", line):
+            register_depth = line.count("(") - line.count(")")
+            register_function = bool(re.search(r"\bfunction\b", line))
+        elif register_depth:
+            register_depth += line.count("(") - line.count(")")
+        in_register = register_depth > 0
+        if re.search(r"\bitemtestfn\s*=\s*function\b", line):
+            itemtestfn_depth = 1
+        elif in_register and re.search(r"\bfunction\b", line):
+            register_function = True
+        if re.search(r"\.components\b", line) and (widgets or itemtestfn_depth or register_function):
+            issues.append(LintIssue(
+                code="ITEMTESTFN_COMPONENTS_ACCESS", severity="error", file=rel_path, line=lineno,
+                rule_category="sync_safety",
+                message="itemtestfn runs on both client and server; use HasTag(...), prefab, or replica instead of .components.*.",
+                suggestion="Replace component access with item:HasTag(...), item.prefab, or a replicated value.",
+            ))
+        if itemtestfn_depth:
+            opened = len(re.findall(r"\b(?:function|if|do)\b", line))
+            closed = len(re.findall(r"\bend\b", line))
+            itemtestfn_depth = max(0, itemtestfn_depth + opened - closed - (1 if re.search(r"\bitemtestfn\s*=\s*function\b", line) else 0))
+        if register_depth <= 0:
+            register_function = False
+    return issues
+
+
 def _lint_lifecycle_cleanup(code: str, rel_path: str) -> list[LintIssue]:
     """Check DoPeriodicTask and cross-entity ListenForEvent without paired cleanup."""
     issues: list[LintIssue] = []
@@ -1728,6 +1768,7 @@ def lint_target(
             stripped_code = strip_comments_preserve_lines(raw_text)
             issues.extend(_lint_strict_globals(stripped_code, rel_path))
             issues.extend(_lint_ismastersim_guards(stripped_code, rel_path))
+            issues.extend(_lint_itemtestfn_components(stripped_code, rel_path, str(lua_path)))
             issues.extend(_lint_lifecycle_cleanup(stripped_code, rel_path))
             issues.extend(_lint_compliance(stripped_code, rel_path))
             issues.extend(_lint_component_calls(stripped_code, rel_path, resolver))

@@ -232,12 +232,19 @@ class RunStore:
         envelope_bytes = int(telemetry.get("envelope_bytes", 0))
         wall = telemetry.get("wall_time_ms", {})
         wall = wall if isinstance(wall, dict) else {}
+        per_slot = telemetry.get("per_slot_prompt_bytes", {})
         value = {
             "raw_log_bytes": raw_bytes,
             "envelope_bytes": envelope_bytes,
             "compression_ratio": round(raw_bytes / max(1, envelope_bytes), 2),
             "headless_server_boots": int(telemetry.get("headless_server_boots", 0)),
             "gui_client_boots": int(telemetry.get("gui_client_boots", 0)),
+            "slots_total": int(telemetry.get("slots_total", 0)),
+            "slots_retried": int(telemetry.get("slots_retried", 0)),
+            "serial_wall_rounds": int(telemetry.get("serial_wall_rounds", 0)),
+            "llm_api_calls_total": int(telemetry.get("llm_api_calls_total", 0)),
+            "per_slot_prompt_bytes": {str(key): int(val) for key, val in per_slot.items()} if isinstance(per_slot, dict) else {},
+            "llm_calls": list(telemetry.get("llm_calls", [])) if isinstance(telemetry.get("llm_calls"), list) else [],
             "wall_time_ms": {key: int(wall.get(key, 0)) for key in ("static_ms", "server_ms", "client_live_ms", "total_ms")},
             "autofix_applied_codes": [str(code) for code in telemetry.get("autofix_applied_codes", [])],
         }

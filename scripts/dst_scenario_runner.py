@@ -238,6 +238,16 @@ def _discover_mod_prefabs(mod_dir: Path) -> list[str]:
         for item in items:
             if isinstance(item, dict):
                 add(item.get("id"))
+    scripts_dir = mod_dir / "scripts"
+    if scripts_dir.is_dir():
+        for defs_path in sorted(scripts_dir.glob("*_defs.lua")):
+            try:
+                defs_lua = defs_path.read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            block = re.search(r'(?m)^    items = \{(.*?)\r?\n    \},', defs_lua, re.S)
+            for item_id in re.findall(r'\bid\s*=\s*["\']([A-Za-z0-9_]+)["\']', block.group(1) if block else ""):
+                add(item_id)
     return found
 
 

@@ -33,6 +33,9 @@ COMMANDS = {
     "atlas": ("scripts/dst_atlas_builder.py", "Pack multiple PNG icons into one KTEX/XML atlas and Lua registration"),
     "scml": ("scripts/dst_scml_gen.py", "Generate audit-clean Spriter .scml skeletons from static PNG art"),
     "client-live": ("scripts/dst_client_live.py", "Run isolated live Steam-client visual acceptance for a mod"),
+    "compile-spec": ("scripts/dst_spec_compiler.py", "Compile a JSON/YAML mod spec in staging with strict static fuse"),
+    "transact": ("scripts/dst_transact.py", "Compile spec, apply mechanical autofix, and run tiered verification"),
+    "verify-gate": ("scripts/dst_transact.py", "Run zero-process static fuse and tiered verification on an existing mod"),
 }
 
 COMMAND_PREFIXES = {
@@ -40,6 +43,8 @@ COMMAND_PREFIXES = {
     "add": ["add"],
     "plan": ["plan"],
     "scan-needs": ["scan-needs"],
+    "transact": ["transact"],
+    "verify-gate": ["verify-gate"],
 }
 
 
