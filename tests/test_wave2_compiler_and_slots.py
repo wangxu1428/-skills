@@ -66,6 +66,12 @@ class Wave2CompilerAndSlotsTests(unittest.TestCase):
             self.assertLess(res["metrics"]["envelope_bytes"], res["metrics"]["raw_log_bytes"])
 
             # Verify generated station and container prefabs hard-weld SetPristine + ismastersim barrier
+            # and NO island CLASSIFIED feature prefab file is generated
+            self.assertFalse((out_dir / "scripts" / "prefabs" / "dst_studio_benchmark_features.lua").exists())
+            self.assertTrue((out_dir / "scripts" / "dst_studio_benchmark_features.lua").is_file())
+            rpc_src = (out_dir / "scripts" / "modules" / "dst_studio_benchmark_rpc_handlers.lua").read_text(encoding="utf-8")
+            self.assertIn("BuffHud.Apply", rpc_src)
+            self.assertIn("mod.OnRPC", rpc_src)
             for prefab_file in sorted((out_dir / "scripts" / "prefabs").glob("*.lua")):
                 src = prefab_file.read_text(encoding="utf-8")
                 self.assertIn("SetPristine()", src, msg=f"missing SetPristine in {prefab_file.name}")
@@ -174,12 +180,14 @@ class Wave2CompilerAndSlotsTests(unittest.TestCase):
 
             metrics = result["metrics"]
             self.assertEqual(metrics["slots_total"], 3)
+            self.assertEqual(metrics["slots_filled"], 0)
             self.assertEqual(metrics["slots_retried"], 1)
             self.assertIn("feature_b", metrics["per_slot_prompt_bytes"])
             self.assertLess(metrics["per_slot_prompt_bytes"]["feature_b"], metrics["whole_pack_prompt_bytes"])
 
             tele = json.loads((Path(tmp) / "runs" / run_id / "telemetry.json").read_text(encoding="utf-8"))
             self.assertEqual(tele["slots_total"], 3)
+            self.assertEqual(tele["slots_filled"], 0)
             self.assertEqual(tele["slots_retried"], 1)
             self.assertEqual(tele["per_slot_prompt_bytes"]["feature_b"], metrics["per_slot_prompt_bytes"]["feature_b"])
 

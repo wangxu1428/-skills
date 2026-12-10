@@ -880,9 +880,13 @@ def run_feature_slot_repairs(mod_dir: Path, findings: Sequence[dict[str, Any]], 
     per_slot_prompt_bytes = {fid: int(r.get("prompt_bytes", 0)) for fid, r in repairs.items()}
     llm_calls = [c for r in repairs.values() for c in r.get("llm_calls", [])]
     serial_rounds = max((int(r.get("attempts", 0)) for r in repairs.values()), default=0)
+    is_fill = bool(feature_instructions)
+    slots_filled = len(affected) if is_fill else 0
+    slots_retried = sum(1 for r in repairs.values() if int(r.get("attempts", 0)) > 1) if is_fill else len(affected)
     telemetry = {
-        "slots_total": len(modules), "slots_retried": len(affected), "serial_wall_rounds": serial_rounds,
-        "llm_api_calls_total": len(llm_calls), "per_slot_prompt_bytes": per_slot_prompt_bytes, "llm_calls": llm_calls,
+        "slots_total": len(modules), "slots_filled": slots_filled, "slots_retried": slots_retried,
+        "serial_wall_rounds": serial_rounds, "llm_api_calls_total": len(llm_calls),
+        "per_slot_prompt_bytes": per_slot_prompt_bytes, "llm_calls": llm_calls,
     }
     if run_store is not None:
         if run_id is None:

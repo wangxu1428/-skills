@@ -240,6 +240,7 @@ class RunStore:
             "headless_server_boots": int(telemetry.get("headless_server_boots", 0)),
             "gui_client_boots": int(telemetry.get("gui_client_boots", 0)),
             "slots_total": int(telemetry.get("slots_total", 0)),
+            "slots_filled": int(telemetry.get("slots_filled", 0)),
             "slots_retried": int(telemetry.get("slots_retried", 0)),
             "serial_wall_rounds": int(telemetry.get("serial_wall_rounds", 0)),
             "llm_api_calls_total": int(telemetry.get("llm_api_calls_total", 0)),

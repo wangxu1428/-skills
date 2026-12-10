@@ -11,6 +11,7 @@ dist/
 build/
 tmp/
 runs/*_telemetry/
+runs/wave3*_eval/
 .dst_studio_runs/
 *.lock
 !runs/wave1_5_baseline.json

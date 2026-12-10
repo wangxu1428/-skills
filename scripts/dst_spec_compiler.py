@@ -30,8 +30,8 @@ ITEM_FIELDS = set(dst_content_pack.ITEM_FIELDS) | {"name", "description", "recip
 STATION_FIELDS = {"id", "title", "title_zh", "title_en", "tech", "description"}
 CONTAINER_FIELDS = {"id", "title", "allowed_tags", "disallowed_tags", "allowed_prefabs", "columns", "rows"}
 BUFF_FIELDS = {"id", "title", "duration", "position"}
-FEATURE_FIELDS = {"id", "title", "attach_to", "components", "events", "dynamic_refs", "description", "body_lua"}
-RPC_FIELDS = {"namespace", "name", "scope", "id"}
+FEATURE_FIELDS = {"id", "title", "attach_to", "attach_target", "components", "events", "dynamic_refs", "description", "body_lua"}
+RPC_FIELDS = {"namespace", "name", "scope", "id", "handler_feature", "buff_trigger"}
 
 class SpecError(ValueError):
     """Structured file loading failure."""
@@ -177,9 +177,12 @@ def validate_spec(spec: Any) -> tuple[list[dict[str, str]], list[dict[str, str]]
         for key in ("components", "events", "dynamic_refs"):
             if key in unit:
                 _strings(unit[key], f"$.features[{i}].{key}", errors)
-        for key in ("attach_to", "description", "body_lua"):
+        for key in ("attach_to", "attach_target", "description", "body_lua"):
             if key in unit and not isinstance(unit[key], str):
                 errors.append(_issue("FIELD_TYPE", f"$.features[{i}].{key}", f"{key} must be a string"))
+        target = unit.get("attach_target")
+        if isinstance(target, str) and not (target in {"player", "station", "container", "world"} or (target.startswith("item:") and IDENT_RE.fullmatch(target[5:]))):
+            errors.append(_issue("FEATURE_TARGET", f"$.features[{i}].attach_target", "attach_target must be player, station, container, or item:<item_id>"))
     rpc_keys: set[tuple[str, str, str]] = set()
     for i, rpc in enumerate(_array(spec, "rpcs", errors)):
         path = f"$.rpcs[{i}]"
@@ -258,9 +261,14 @@ def _brick_file(brick_id: str, target_match: str, mod_id: str) -> str:
     source = dst_composer._brick_source(brick, entry.get("src", entry.get("source")))
     return dst_composer._substitute(source.read_text(encoding="utf-8"), mod_id, brick_id)
 
-def _station_prefab(mod_id: str, unit: dict[str, Any]) -> tuple[str, str, str]:
+def _target_of(unit: dict[str, Any]) -> str:
+    return str(unit.get("attach_target") or unit.get("attach_to") or "player")
+def _attach_lines(feature_ids: list[str], side: str) -> str:
+    fn = "AttachClient" if side == "client" else "AttachServer"
+    return "".join(f'    local _f_{fid} = require("modules/{fid}"); if _f_{fid}.{fn} then _f_{fid}.{fn}(inst) end\n' for fid in feature_ids)
+def _station_prefab(mod_id: str, unit: dict[str, Any], features: list[str] | None = None) -> tuple[str, str, str]:
     prefab = _prefab_id(mod_id, unit["id"]); placer = prefab + "_placer"
-    tech = unit.get("tech", "SCIENCE_TWO")
+    tech = unit.get("tech", "SCIENCE_TWO"); fids = list(features or [])
     source = f'''local assets = {{ Asset("ANIM", "anim/treasure_chest.zip") }}
 local function fn()
     local inst = CreateEntity()
@@ -271,7 +279,7 @@ local function fn()
     inst.AnimState:SetBuild("treasure_chest")
     inst.AnimState:PlayAnimation("closed")
     inst:AddTag("structure")
-    inst.entity:SetPristine()
+{_attach_lines(fids, "client")}    inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
     inst:AddComponent("inspectable")
     inst:AddComponent("prototyper")
@@ -280,13 +288,13 @@ local function fn()
     inst.components.workable:SetWorkAction(ACTIONS.HAMMER)
     inst.components.workable:SetWorkLeft(4)
     inst.components.workable:SetOnFinishCallback(function() inst:Remove() end)
-    return inst
+{_attach_lines(fids, "server")}    return inst
 end
 return Prefab({_lua(prefab)}, fn, assets), MakePlacer({_lua(placer)}, "chest", "treasure_chest", "closed")
 '''
     return prefab, placer, source
-def _container_prefab(mod_id: str, unit: dict[str, Any]) -> tuple[str, str]:
-    prefab = _prefab_id(mod_id, unit["id"])
+def _container_prefab(mod_id: str, unit: dict[str, Any], features: list[str] | None = None) -> tuple[str, str]:
+    prefab = _prefab_id(mod_id, unit["id"]); fids = list(features or [])
     source = f'''local assets = {{ Asset("ANIM", "anim/treasure_chest.zip") }}
 local function fn()
     local inst = CreateEntity()
@@ -297,7 +305,7 @@ local function fn()
     inst.AnimState:SetBuild("treasure_chest")
     inst.AnimState:PlayAnimation("closed")
     inst:AddTag("structure")
-    inst.entity:SetPristine()
+{_attach_lines(fids, "client")}    inst.entity:SetPristine()
     if not TheWorld.ismastersim then return inst end
     inst:AddComponent("inspectable")
     inst:AddComponent("container")
@@ -308,7 +316,7 @@ local function fn()
     inst.OnLoad = function(entity, data)
         if entity.components.container ~= nil then entity.components.container:OnLoad(data) end
     end
-    return inst
+{_attach_lines(fids, "server")}    return inst
 end
 return Prefab({_lua(prefab)}, fn, assets)
 '''
@@ -333,7 +341,8 @@ def _container_lua(mod_id: str, units: list[dict[str, Any]]) -> str:
         prefab = _prefab_id(mod_id, unit["id"])
         allowed = [f"item:HasTag({_lua(tag)})" for tag in unit.get("allowed_tags", [])]
         allowed += [f"item.prefab == {_lua(name)}" for name in unit.get("allowed_prefabs", [])]
-        denied = [f"not item:HasTag({_lua(tag)})" for tag in ["irreplaceable", *unit.get("disallowed_tags", [])]]
+        denied_tags = list(dict.fromkeys(["irreplaceable", *unit.get("disallowed_tags", [])]))
+        denied = [f"not item:HasTag({_lua(tag)})" for tag in denied_tags]
         checks = (["(" + " or ".join(allowed) + ")"] if allowed else []) + denied
         rows += [
             f"ContainerUI.Register(containers, {_lua(prefab)}, {unit.get('columns', 4)}, {unit.get('rows', 3)}, function(container, item, slot)",
@@ -363,11 +372,14 @@ def _locator_header(unit: dict[str, Any], game_home: str | Path | None) -> str:
         pass
     refs = sorted(set(map(str, unit.get("components", []) + unit.get("events", []) + unit.get("dynamic_refs", []))))
     return "-- [dynamic/unknown: 须做 nil 判空或按行号核对源码]\n-- Honest locator inputs: " + (", ".join(refs) or "none declared")
-def _feature_lua(unit: dict[str, Any], game_home: str | Path | None) -> str:
+def _feature_lua(unit: dict[str, Any], game_home: str | Path | None, mod_id: str = "", has_buff: bool = False) -> str:
     header = _locator_header(unit, game_home)
+    meta = f'-- Bound attach_target: {_target_of(unit)}'
+    if has_buff and mod_id:
+        meta += f'\n-- Exposed BuffHud helper: require("{mod_id}_buff_hud") -> BuffHud.Apply(player, name, duration), BuffHud.GetRemaining(player)'
     if isinstance(unit.get("body_lua"), str) and unit["body_lua"].strip():
-        return header + "\n" + unit["body_lua"].rstrip() + "\n"
-    return header + '''
+        return header + "\n" + meta + "\n" + unit["body_lua"].rstrip() + "\n"
+    return header + "\n" + meta + '''
 local M = {}
 function M.AttachServer(inst)
     -- Implement only after verifying the listed APIs against local game source.
@@ -377,37 +389,37 @@ function M.AttachClient(inst)
 end
 return M
 '''
-def _feature_prefabs(mod_id: str, features: list[dict[str, Any]]) -> tuple[str, list[str]]:
-    rows, names = ["local prefabs = {}"], []
+def _feature_hooks_lua(features: list[dict[str, Any]]) -> str:
+    rows = ["local G = GLOBAL"]
     for unit in features:
-        prefab = _prefab_id(mod_id, unit["id"])
-        names.append(prefab)
-        rows += [
-            f"prefabs[#prefabs + 1] = Prefab({_lua(prefab)}, function()",
-            "    local inst = CreateEntity()",
-            "    inst.entity:AddTransform()",
-            "    inst.entity:AddNetwork()",
-            "    inst:AddTag(\"CLASSIFIED\")",
-            "    inst.entity:SetPristine()",
-            "    if not TheWorld.ismastersim then return inst end",
-            f"    local feature = require(\"modules/\" .. {_lua(unit['id'])})",
-            "    feature.AttachServer(inst)",
-            "    return inst",
-            "end)",
-        ]
-    rows.append("return unpack(prefabs)")
-    return "\n".join(rows) + "\n", names
-def _rpc_files(mod_id: str, rpcs: list[dict[str, Any]]) -> tuple[str, str]:
+        target, fid = _target_of(unit), unit["id"]
+        if target in {"station", "container"}:
+            continue
+        hook = "AddPlayerPostInit(function(inst)" if target in {"player", "world"} else f"AddPrefabPostInit({_lua(target[5:])}, function(inst)"
+        rows += [hook, f'    local mod = G.require("modules/{fid}")', "    if mod.AttachClient then mod.AttachClient(inst) end",
+                 "    if G.TheWorld ~= nil and G.TheWorld.ismastersim and mod.AttachServer then mod.AttachServer(inst) end", "end)"]
+    return "\n".join(rows) + "\n" if len(rows) > 1 else ""
+def _rpc_files(mod_id: str, rpcs: list[dict[str, Any]], has_buff: bool, default_dur: float = 20.0) -> tuple[str, str]:
     handlers, calls = ["local handlers = {}"], [f'local handlers = G.require("modules/{mod_id}_rpc_handlers")']
     for i, rpc in enumerate(rpcs):
         key = rpc.get("id", f"handler_{i + 1}")
-        if not isinstance(key, str) or not IDENT_RE.fullmatch(key):
-            key = f"handler_{i + 1}"
-        handlers.append(f"handlers[{_lua(key)}] = function(...) end")
+        key = key if isinstance(key, str) and IDENT_RE.fullmatch(key) else f"handler_{i + 1}"
+        feat = rpc.get("handler_feature")
+        bt = rpc.get("buff_trigger")
+        body = ["    if player == nil or not player:IsValid() then return end"]
+        if isinstance(feat, str) and IDENT_RE.fullmatch(feat):
+            body.append(f'    local mod = require("modules/{feat}"); if mod ~= nil and type(mod.OnRPC) == "function" then mod.OnRPC(player, ...) end')
+        if has_buff and (bt or not feat):
+            bname = bt.get("name", key) if isinstance(bt, dict) else (bt if isinstance(bt, str) and bt else key)
+            bdur = float(bt.get("duration", default_dur)) if isinstance(bt, dict) else default_dur
+            body.append(f'    local BuffHud = require("{mod_id}_buff_hud"); BuffHud.AttachNetvar(player); BuffHud.Apply(player, {_lua(bname)}, {bdur})')
+        elif not feat:
+            body.append(f'    player[{_lua("_" + mod_id + "_rpc_hits")}] = (player[{_lua("_" + mod_id + "_rpc_hits")}] or 0) + 1')
+        handlers += [f"handlers[{_lua(key)}] = function(player, ...)", *body, "end"]
         kind = {"server": "AddModRPCHandler", "client": "AddClientModRPCHandler", "shard": "AddShardModRPCHandler"}[rpc.get("scope", "server")]
         calls.append(f"{kind}({_lua(rpc['namespace'])}, {_lua(rpc['name'])}, handlers[{_lua(key)}])")
     return "\n".join(handlers + ["return handlers", ""]), "\n".join(calls)
-def _modmain(spec: dict[str, Any], pack: dict[str, Any] | None, prefabs: list[str], rpc_calls: str) -> str:
+def _modmain(spec: dict[str, Any], pack: dict[str, Any] | None, prefabs: list[str], rpc_calls: str, has_hooks: bool) -> str:
     mod_id = spec["mod_id"]
     rows = ["local G = GLOBAL", "local STRINGS = G.STRINGS", "PrefabFiles = {" + ", ".join(_lua(v) for v in sorted(set(prefabs))) + "}", "Assets = {}"]
     if pack:
@@ -418,6 +430,8 @@ def _modmain(spec: dict[str, Any], pack: dict[str, Any] | None, prefabs: list[st
     for key, file in (("stations", "stations"), ("containers", "containers"), ("buff_huds", "buff_huds")):
         if spec.get(key):
             rows.append(f'modimport("scripts/{mod_id}_{file}.lua")')
+    if has_hooks:
+        rows.append(f'modimport("scripts/{mod_id}_features.lua")')
     if rpc_calls:
         rows.append(rpc_calls)
     rows.extend(f"AddReplicableComponent({_lua(name)})" for name in spec.get("replicables", []))
@@ -435,28 +449,46 @@ def _scenario(spec: dict[str, Any], prefabs: list[str]) -> str:
         return spec["scenario_lua"].rstrip() + "\n"
     if not spec.get("generate_scenario"):
         return ""
+    mod_id = spec["mod_id"]
     rows = ["-- Generated server scenario; executed by dst_scenario_runner.py."]
     for prefab in prefabs:
         rows += [f"SCENARIO.step({_lua('spawn ' + prefab)}, function()", f"    local inst = SCENARIO.spawn({_lua(prefab)})", "    SCENARIO.assert(inst ~= nil)", "    inst:Remove()", "end)"]
     for unit in spec.get("stations", []):
-        prefab = _prefab_id(spec["mod_id"], unit["id"])
+        prefab = _prefab_id(mod_id, unit["id"])
         rows += [f"SCENARIO.step({_lua('station prototyper ' + prefab)}, function()",
                  f"    local inst = SCENARIO.spawn({_lua(prefab)})",
                  '    SCENARIO.assert(inst.components.prototyper ~= nil and inst.components.workable ~= nil)',
-                 "    inst:Remove()", "end)"]
+                 '    inst:PushEvent("onopen", {}); inst:PushEvent("onclose", nil)', "    inst:Remove()", "end)"]
     for unit in spec.get("containers", []):
-        prefab = _prefab_id(spec["mod_id"], unit["id"])
-        rows += [f"SCENARIO.step({_lua('container itemtestfn ' + prefab)}, function()",
-                 f"    local params = GLOBAL.require(\"containers\").params[{_lua(prefab)}]",
+        prefab = _prefab_id(mod_id, unit["id"])
+        allow_p = (unit.get("allowed_prefabs") or ["cutgrass"])[0]
+        allow_t = (unit.get("allowed_tags") or [""])[0]
+        rows += [f"SCENARIO.step({_lua('container itemtestfn dual branch ' + prefab)}, function()",
+                 f'    local params = GLOBAL.require("containers").params[{_lua(prefab)}]',
                  "    SCENARIO.assert(params ~= nil and #params.widget.slotpos == " + str(unit.get("columns", 4) * unit.get("rows", 3)) + ")",
-                 '    local ok = params.itemtestfn(nil, { prefab = "cutgrass", HasTag = function() return false end }, 1)',
-                 "    SCENARIO.assert(type(ok) == \"boolean\")", "end)"]
-    if spec.get("buff_huds"):
-        rows += ['SCENARIO.step("buff HUD sync helper", function()',
-                 f'    local buff = GLOBAL.require("{spec["mod_id"]}_buff_hud")',
-                 '    local player = (GLOBAL.AllPlayers or {})[1]',
-                 '    if player ~= nil then SCENARIO.assert(type(buff.GetRemaining(player)) == "number") else SCENARIO.assert(type(buff.AttachNetvar) == "function") end',
-                 "end)"]
+                 f'    local ok_item = {{ prefab = {_lua(allow_p)}, HasTag = function(_, t) return t == {_lua(allow_t)} end }}',
+                 '    local bad_item = { prefab = "forbidden_stub", HasTag = function(_, t) return t == "irreplaceable" end }',
+                 '    SCENARIO.assert(params.itemtestfn(nil, ok_item, 1) == true)',
+                 '    SCENARIO.assert(params.itemtestfn(nil, bad_item, 1) == false)', "end)"]
+    if spec.get("buff_huds") and spec.get("rpcs"):
+        rpc_key = spec["rpcs"][0].get("id", "handler_1")
+        rows += ['SCENARIO.step("rpc triggers BuffHud.Apply and netvar jumps 0 -> >0", function()',
+                 f'    local buff = GLOBAL.require("{mod_id}_buff_hud")',
+                 f'    local handlers = GLOBAL.require("modules/{mod_id}_rpc_handlers")',
+                 '    local ent = GLOBAL.CreateEntity(); ent.entity:AddTransform(); ent.entity:AddNetwork()',
+                 '    ent:AddComponent("health"); ent:AddComponent("combat"); ent:AddComponent("inventory")',
+                 '    buff.AttachNetvar(ent); local before = buff.GetRemaining(ent)',
+                 f'    SCENARIO.assert(before == 0); handlers[{_lua(rpc_key)}](ent)',
+                 '    local after = buff.GetRemaining(ent)',
+                 f'    print(string.format("[DST_BUFF_SYNC_PROOF] rpc={rpc_key} before=%d after=%d", before, after))',
+                 '    SCENARIO.assert(after > 0); buff.ClearAll(ent); ent:Remove()', "end)"]
+    elif spec.get("buff_huds"):
+        rows += ['SCENARIO.step("buff HUD Apply netvar jump", function()',
+                 f'    local buff = GLOBAL.require("{mod_id}_buff_hud")',
+                 '    local ent = GLOBAL.CreateEntity(); ent.entity:AddTransform(); ent.entity:AddNetwork()',
+                 '    buff.AttachNetvar(ent); local before = buff.GetRemaining(ent); buff.Apply(ent, "smoke_buff", 15)',
+                 '    local after = buff.GetRemaining(ent); print(string.format("[DST_BUFF_SYNC_PROOF] before=%d after=%d", before, after))',
+                 '    SCENARIO.assert(before == 0 and after > 0); buff.ClearAll(ent); ent:Remove()', "end)"]
     return "\n".join(rows) + "\n"
 def _append_name(path: Path, prefab: str, title: str) -> None:
     current = path.read_text(encoding="utf-8") if path.is_file() else ""
@@ -464,19 +496,24 @@ def _append_name(path: Path, prefab: str, title: str) -> None:
 def _generate(stage: Path, spec: dict[str, Any], game_home: str | Path | None) -> None:
     mod_id = spec["mod_id"]
     prefab_files, spawn_names = [], []
+    features = spec.get("features", [])
+    station_fids = [u["id"] for u in features if _target_of(u) == "station"]
+    container_fids = [u["id"] for u in features if _target_of(u) == "container"]
+    has_buff = bool(spec.get("buff_huds"))
+    default_dur = float(spec["buff_huds"][0].get("duration", 20)) if has_buff else 20.0
     pack = _content_pack(spec) if spec.get("items") else None
     if pack:
         dst_content_pack.build_pack(pack, stage, force=True)
         prefab_files.append(f"{pack['mod_id']}_pack_items")
         spawn_names.extend(item["id"] for item in pack["items"])
     for unit in spec.get("stations", []):
-        prefab, placer, source = _station_prefab(mod_id, unit)
+        prefab, placer, source = _station_prefab(mod_id, unit, station_fids)
         path = stage / "scripts" / "prefabs" / f"{prefab}.lua"
         _write(path, source)
         prefab_files.append(path.stem)
         spawn_names.extend((prefab, placer))
     for unit in spec.get("containers", []):
-        prefab, source = _container_prefab(mod_id, unit)
+        prefab, source = _container_prefab(mod_id, unit, container_fids)
         _write(stage / "scripts" / "prefabs" / f"{prefab}.lua", source)
         prefab_files.append(prefab)
         spawn_names.append(prefab)
@@ -485,24 +522,24 @@ def _generate(stage: Path, spec: dict[str, Any], game_home: str | Path | None) -
     if spec.get("containers"):
         _write(stage / "scripts" / f"{mod_id}_container_ui.lua", _brick_file("container_ui", "_container_ui.lua", mod_id))
         _write(stage / "scripts" / f"{mod_id}_containers.lua", _container_lua(mod_id, spec["containers"]))
-    if spec.get("buff_huds"):
+    if has_buff:
         helper, badge, runtime = _buff_files(mod_id, spec["buff_huds"])
         _write(stage / "scripts" / f"{mod_id}_buff_hud.lua", helper)
         _write(stage / "scripts" / "widgets" / f"{mod_id}_buff_badge.lua", badge)
         _write(stage / "scripts" / f"{mod_id}_buff_huds.lua", runtime)
-    if spec.get("features"):
-        for unit in spec["features"]:
-            _write(stage / "scripts" / "modules" / f"{unit['id']}.lua", _feature_lua(unit, game_home))
-        source, names = _feature_prefabs(mod_id, spec["features"])
-        _write(stage / "scripts" / "prefabs" / f"{mod_id}_features.lua", source)
-        prefab_files.append(f"{mod_id}_features")
-        spawn_names.extend(names)
+    hooks_lua = ""
+    if features:
+        for unit in features:
+            _write(stage / "scripts" / "modules" / f"{unit['id']}.lua", _feature_lua(unit, game_home, mod_id, has_buff))
+        hooks_lua = _feature_hooks_lua(features)
+        if hooks_lua:
+            _write(stage / "scripts" / f"{mod_id}_features.lua", hooks_lua)
     calls = ""
     if spec.get("rpcs"):
-        handlers, calls = _rpc_files(mod_id, spec["rpcs"])
+        handlers, calls = _rpc_files(mod_id, spec["rpcs"], has_buff, default_dur)
         _write(stage / "scripts" / "modules" / f"{mod_id}_rpc_handlers.lua", handlers)
-    _write(stage / "modmain.lua", _modmain(spec, pack, prefab_files, calls))
-    for unit in [*spec.get("stations", []), *spec.get("containers", []), *spec.get("features", [])]:
+    _write(stage / "modmain.lua", _modmain(spec, pack, prefab_files, calls, bool(hooks_lua)))
+    for unit in [*spec.get("stations", []), *spec.get("containers", [])]:
         _append_name(stage / "modmain.lua", _prefab_id(mod_id, unit["id"]), str(unit.get("title_zh", unit.get("title", unit["id"]))))
     _write(stage / "modinfo.lua", _modinfo(spec))
     scenario = _scenario(spec, spawn_names)
@@ -681,11 +718,12 @@ def sample_benchmark_spec() -> dict[str, Any]:
                         "disallowed_tags": ["irreplaceable"], "allowed_prefabs": ["cutgrass", "twigs"]}],
         "buff_huds": [{"id": "buff", "title": "Benchmark Buff", "duration": 20, "position": [0, -220]}],
         "features": [
-            {"id": "feature_a", "title": "Feature A", "attach_to": "player", "components": ["health"], "events": ["oneat"], "dynamic_refs": [], "description": "Verified hook shell."},
-            {"id": "feature_b", "title": "Feature B", "attach_to": "player", "components": [], "events": [], "dynamic_refs": ["dynamic prefab reference"], "description": "Reviewable feature shell."},
-            {"id": "feature_c", "title": "Feature C", "attach_to": "world", "components": ["inventory"], "events": [], "dynamic_refs": [], "description": "Reviewable feature shell."},
+            {"id": "feature_a", "title": "Feature A", "attach_target": "player", "components": ["health"], "events": ["oneat"], "dynamic_refs": [], "description": "Player-wired aura module."},
+            {"id": "feature_b", "title": "Feature B", "attach_target": "station", "components": ["prototyper"], "events": ["onopen", "onclose"], "dynamic_refs": [], "description": "Station-wired cycle module."},
+            {"id": "feature_c", "title": "Feature C", "attach_target": "item:relic_pack_ember_blade", "components": ["combat", "health"], "events": ["onhitother"], "dynamic_refs": [], "description": "Weapon-wired combat module."},
         ],
-        "rpcs": [{"namespace": "dst_studio_benchmark", "name": "request", "scope": "server", "id": "request"}],
+        "rpcs": [{"namespace": "dst_studio_benchmark", "name": "request", "scope": "server", "id": "request",
+                  "handler_feature": "feature_a", "buff_trigger": {"name": "benchmark_ward", "duration": 20}}],
         "replicables": [], "escape_modules": [], "generate_scenario": True,
     }
 
