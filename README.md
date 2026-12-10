@@ -1,6 +1,6 @@
 # DST Mod Studio
 
-不用懂代码，也可以把自己的饥荒想法做成原创、合规、可联机的 Mod；更支持以**数据驱动批量内容工厂 + 25 块大修能力积木 + 跨文件契约审计 + 专服业务剧本 + 多图标合图/SCML 骨架生成**推进中大型大修开发。DST Mod Studio 提供 **10 套脚手架模板 + 25 块可组合能力积木 + 统一 23 命令 `dst.py` 工具链 + 本地可视化工坊**。
+不用懂代码，也可以把自己的饥荒想法做成原创、合规、可联机的 Mod；更支持以**数据驱动批量内容工厂 + 25 块大修能力积木 + 跨文件契约审计 + 专服业务剧本 + 多图标合图/SCML 骨架生成 + Steam 图形客户端真机验收**推进中大型大修开发。DST Mod Studio 提供 **10 套脚手架模板 + 25 块可组合能力积木 + 统一 24 命令 `dst.py` 工具链 + 本地可视化工坊**。
 
 > ### 「把这句话复制给你的 AI，不懂代码也能直接开工」
 >
@@ -39,7 +39,7 @@
 
 | 能力 | 状态 | 验证记录 |
 | :--- | :--- | :--- |
-| 统一 `dst.py` 23 命令命令行 | ✅ 自动化通过 | 全 23 个子命令含新增 `pack-content` / `cross-audit` / `scenario` / `atlas` / `scml` 均通过路由与 `--help` 转发单测 |
+| 统一 `dst.py` 24 命令命令行 | ✅ 离线路由与工具测试 | 新增 `client-live` 离线计划和完整工具单测；Steam 图形窗口实测需运行 `dst.py client-live`，本轮未启动游戏 |
 | 10 模板 + 25 积木 + `pack-content` 批量工厂 | ✅ 自动化通过 | 25 块积木与 10 物品样例大修包均通过 `dst_lint --strict`（0 错 0 警）、`dst_conflict_radar`（0 冲突）与 Lua 5.1 沙箱校验 |
 | 跨文件契约审计与专服业务剧本（`cross-audit` / `scenario`） | ✅ 自动化通过 | 6 类跨文件规则（含 Event 拼错与 RPC 首参偏移）及 `--dry-run` / 假专服解析单测全绿；无本机专服时 `scenario` 诚实报 `UNKNOWN` |
 | 多图标合图 Atlas 与 `.scml` 骨架生成（`atlas` / `scml`） | ✅ 自动化通过 | 12 图标合图 UV 采样回读与 3 套 `.scml` 骨架均 0 错 0 警通过 `dst_asset_audit` 与严格 lint；未装 `scml.exe` 时 `--compile` 诚实报 `UNKNOWN` |
@@ -48,7 +48,7 @@
 | Steam 创意工坊发布管线（`publish`） | ✅ 预演与单测通过 | 前置门禁、干净暂存、VDF 转义与越界符号链接拒绝已测；线上上传需显式 `--confirm-publish` |
 | 隔离无头专用服务器 `--smoke` / 多 Mod 冲突雷达 | ✅ 实机通过 | 本地 DST 专用服务器 8/8 探针 PASS；真实多 Mod 冲突雷达扫描 0 崩溃 |
 | 原生 x64 PE64 工具链（`native`） | ✅ 自动化通过 | PE64 解析与 CLI 单测离线通过；配置 `DST_CPP_COMPILER` 可跑通 DLL 编译与 `LoadLibraryW` 实测 |
-| Steam 图形客户端实机视觉与真机 `scml.exe` 编译 | ⚠️ 视本机实测 | 无头与沙箱回归不可替代进游戏肉眼查看；`scml.exe` 实机编译需安装官方 Don't Starve Mod Tools |
+| Steam 图形客户端真机验收（`client-live`） | ⏳ 离线引擎已实现 | `--dry-run` 生成隔离计划并探测前置环境；Steam/DST 实机运行由使用者执行，未实测前不标记 PASS |
 
 ## 快速开始
 
@@ -60,7 +60,7 @@ Windows 双击 [`start_studio.bat`](./start_studio.bat) 即可启动，或在仓
 python dst.py studio
 ```
 
-### 统一命令行（18 个子命令）
+### 统一命令行（24 个子命令）
 
 ```bash
 python dst.py --help
@@ -74,6 +74,7 @@ python dst.py tex pack icon.png ./build/my_hud/modicon.tex --xml ./build/my_hud/
 python dst.py assets ./build/my_hud --json
 python dst.py lint ./build/my_hud --strict --json
 python dst.py client-test ./build/my_hud --locale zh --json
+python dst.py client-live ./build/my_hud --dry-run --json
 python dst.py radar --mods <MOD_DIR_1> <MOD_DIR_2> --timeout-ms 5000 --json
 python dst.py test <MOD_DIR> --smoke --json
 python dst.py doctor --json
@@ -93,11 +94,12 @@ python dst.py bench --mock --markdown
 
 | 引擎 / 目录 | 用途 |
 | :--- | :--- |
-| `dst.py` | 统一 23 命令入口，覆盖创建、积木拼装、批量内容工厂、跨文件审计、业务剧本、批量合图/SCML、原生编译与工坊推送 |
+| `dst.py` | 统一 24 命令入口，覆盖创建、积木拼装、批量内容工厂、跨文件审计、业务剧本、Steam 图形客户端验收、批量合图/SCML、原生编译与工坊推送 |
 | `bricks/` + `scripts/dst_composer.py` | 25 块正交 DST 能力积木仓与幂等合成器（`bricks` / `plan` / `add` / `scan-needs`） |
 | `scripts/dst_content_pack.py` | 数据驱动批量内容包编译器（`pack-content`：1 份 JSON 幂等生成 Prefabs / Recipes / 中英 `STRINGS` / Buffs） |
 | `scripts/dst_cross_audit.py` | 跨文件 6 项契约审计（Event / RPC 参数 / PrefabFiles / Assets / `STRINGS`）与 Mod 自身符号图谱（`cross-audit`） |
 | `scripts/dst_scenario_runner.py` | 无头专服自定义业务剧本验收器（`scenario`：`SCENARIO.step` / `save_reload` + 自动 `dst_doctor` 诊断） |
+| `scripts/dst_client_live.py` | Steam 官方启动器驱动的隔离图形客户端验收、Lua 探针、双端日志与截图整理（`client-live`） |
 | `scripts/dst_atlas_builder.py` / `scripts/dst_scml_gen.py` | 多图标自动合图 Atlas（`atlas`）与 3 类标准 Spriter `.scml` 骨架生成器（`scml`） |
 | `scripts/dst_scaffold.py` / `scripts/dst_wizard.py` | 10 套确定性模板（含 `client_hud` 与 `native_hybrid`）与中文命令行向导 |
 | `scripts/dst_client_harness.py` | 基于 `lupa.lua51` 的纯客户端 Mod 裸沙箱与 HUD/快捷键生命周期回归引擎 |

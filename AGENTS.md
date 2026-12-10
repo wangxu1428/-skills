@@ -1,7 +1,7 @@
 # DST Mod Studio — Universal AI Agent Entrypoint
 
-Use the unified 23-command CLI from the repository root:
-`python dst.py <create|bricks|add|plan|scan-needs|pack-content|cross-audit|scenario|atlas|scml|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
+Use the unified 24-command CLI from the repository root:
+`python dst.py <create|bricks|add|plan|scan-needs|pack-content|cross-audit|scenario|atlas|scml|client-live|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
 
 Self-contained, zero-dependency Python toolchain, **10 templates**, **25 composable capability bricks**, bulk content-pack compiler, cross-file contract auditor, multi-icon atlas/.scml asset generators, playbooks, and 10 domain skills for **Don't Starve Together (DST)** mod development; works with any LLM, including small models.
 
@@ -9,6 +9,7 @@ Self-contained, zero-dependency Python toolchain, **10 templates**, **25 composa
 1. **Plan & compose, don't freehand**: run `python dst.py plan "<idea>" --json` to pick a template and bricks, then `python dst.py create --template <tpl> --mod-id <id> --out <MOD_DIR> --lint` and `python dst.py add <MOD_DIR> <brick_id>... --json`. Or pick 1 Playbook from `SKILL-CATALOG.md` (`playbooks/0X-*.md`).
 2. **Edit slots only**: modify `TODO_EDIT_HERE` slots; check `WEAK_MODEL_GUARDRAILS.md` before writing Lua APIs. For crashes, run `python dst.py doctor --mod-dir <MOD_DIR> --json`.
 3. **Verify and report honestly**: run `python dst.py lint <MOD_DIR> --strict --json` (max 3 fix rounds) + `python dst.py assets <MOD_DIR> --json`. Run `python dst.py client-test <MOD_DIR> --json` for pure-client mods, `python dst.py test <MOD_DIR> --smoke --json` when a local Dedicated Server exists, and `python dst.py publish <MOD_DIR> --dry-run --json` before Workshop release. Report `PASS`, `FAIL`, or `UNKNOWN` only from real execution.
+4. **Visual client acceptance**: use `python dst.py client-live <MOD_DIR> --dry-run --json` to inspect preflight and isolation plan; a live run launches Steam and the DST graphical client.
 
 ## Core Operating Rules
 1. **Vanilla is read-only and source-verified**: never modify the game install or `scripts.zip`. Verify APIs, components, and prefabs via `python dst.py graph search "<symbol>" --json`; locate files with `scripts/dst_locator.py` and track updates with `scripts/dst_snapshot.py`.

@@ -49,9 +49,13 @@ _PROBE_MODINFO = (
 
 _PROBE_PRELUDE = r"""-- DST QA scenario probe (generated, temporary). Never edits the target mod.
 local G = GLOBAL
-local print, tostring, type, xpcall, pcall = G.print, G.tostring, G.type, G.xpcall, G.pcall
-local rawget, ipairs, pairs, error = G.rawget, G.ipairs, G.pairs, G.error
-local string, table = G.string, G.table
+local print = G.print
+local assert, error, ipairs, pairs, next = G.assert, G.error, G.ipairs, G.pairs, G.next
+local pcall, xpcall, select = G.pcall, G.xpcall, G.select
+local rawget, rawset, rawequal = G.rawget, G.rawset, G.rawequal
+local getmetatable, setmetatable = G.getmetatable, G.setmetatable
+local tonumber, tostring, type, unpack = G.tonumber, G.tostring, G.type, G.unpack
+local math, string, table, coroutine = G.math, G.string, G.table, G.coroutine
 
 local SCENARIO = {}
 local step_count = 0

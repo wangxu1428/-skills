@@ -32,6 +32,7 @@ COMMANDS = {
     "scenario": ("scripts/dst_scenario_runner.py", "Run custom gameplay verification scenarios on headless Dedicated Server"),
     "atlas": ("scripts/dst_atlas_builder.py", "Pack multiple PNG icons into one KTEX/XML atlas and Lua registration"),
     "scml": ("scripts/dst_scml_gen.py", "Generate audit-clean Spriter .scml skeletons from static PNG art"),
+    "client-live": ("scripts/dst_client_live.py", "Run isolated live Steam-client visual acceptance for a mod"),
 }
 
 COMMAND_PREFIXES = {

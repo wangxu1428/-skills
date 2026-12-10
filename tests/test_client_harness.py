@@ -51,6 +51,7 @@ class ClientHarnessTests(unittest.TestCase):
             'AddSimPostInit(function(world) world.client_ready = true end)\n'
             'AddPlayerPostInit(function(player) player.client_ready = true end)\n'
             'AddPrefabPostInit("test_prefab", function(inst) inst.client_ready = true end)\n'
+            'AddComponentPostInit("inventory", function(component) component.client_ready = true end)\n'
         )
         if broken == "global":
             modmain += "ThisGlobalWasNeverDeclared()\n"

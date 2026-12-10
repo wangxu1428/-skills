@@ -1,8 +1,8 @@
 {
   "name": "dst-mod-studio",
   "displayName": "DST Mod Studio",
-  "version": "4.1.0",
-  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: 10 templates, 25 composable capability bricks, data-driven bulk content pack compiler, cross-file contract auditor & mod graph, custom headless server scenario runner, multi-icon KTEX atlas & .scml skeleton generators, unified 23-command dst.py CLI, pure-client Lua 5.1 harness, Steam Workshop publisher, optional x64 native toolchain, local Web Studio, and read-only vanilla source graph.",
+  "version": "4.2.0",
+  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: 10 templates, 25 composable capability bricks, data-driven bulk content pack compiler, cross-file contract auditor & mod graph, custom headless server scenario runner, multi-icon KTEX atlas & .scml skeleton generators, unified 24-command dst.py CLI with isolated live Steam-client acceptance, pure-client Lua 5.1 harness, Steam Workshop publisher, optional x64 native toolchain, local Web Studio, and read-only vanilla source graph.",
   "suggestedPrompts": [
     "双击 start_studio.bat 或用 dst.py plan / create / add / pack-content 构建原创可联机 Mod 或中型大修包",
     "用 dst.py cross-audit --strict / scenario / radar / doctor 全链路排查跨文件契约、专服业务剧本与混装冲突",

@@ -26,12 +26,12 @@ class UnifiedCliTests(unittest.TestCase):
             "create", "bricks", "add", "plan", "scan-needs", "graph", "assets",
             "tex", "native", "lint", "client-test", "doctor", "radar", "test",
             "pack", "publish", "studio", "bench",
-            "pack-content", "cross-audit", "scenario", "atlas", "scml",
+            "pack-content", "cross-audit", "scenario", "atlas", "scml", "client-live",
         ):
             self.assertIn(command, result.stdout)
 
     def test_v5_commands_forward_help(self) -> None:
-        for command in ("pack-content", "cross-audit", "scenario", "atlas", "scml"):
+        for command in ("pack-content", "cross-audit", "scenario", "atlas", "scml", "client-live"):
             result = self.run_cli(command, "--help")
             self.assertEqual(0, result.returncode, f"{command}: {result.stderr}")
 

@@ -141,6 +141,8 @@ class TestAtlasBuilder(unittest.TestCase):
             lua_text = lua.read_text(encoding="utf-8")
             self.assertEqual(lua_text.count("RegisterInventoryItemAtlas("), 12)
             self.assertIn('"images/inventoryimages/pack.xml"', lua_text)
+            self.assertIn('if type(GLOBAL) == "table" and type(GLOBAL.resolvefilepath) == "function" then', lua_text)
+            self.assertIn("ATLAS_PATH = GLOBAL.resolvefilepath(ATLAS_PATH)", lua_text)
             lint = dst_lint.lint_target(lua, strict=True)
             self.assertTrue(lint["ok"], lint["issues"])
             self.assertEqual(lint["counts"]["error"], 0)
@@ -248,13 +250,45 @@ class TestScmlGen(unittest.TestCase):
             with self.assertRaises(ValueError):
                 dst_scml_gen.generate_scml(root / "rgb.png", name="ok", preset="nope", out_dir=root / "o4")
 
+    def test_find_scml_compiler_from_located_game_common(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            game_home = root / "steamapps" / "common" / "Don't Starve Together"
+            game_home.mkdir(parents=True)
+            exe = root / "steamapps" / "common" / "Don't Starve Mod Tools" / "mod_tools" / "scml.exe"
+            exe.parent.mkdir(parents=True)
+            exe.write_bytes(b"fake")
+            env = {
+                "DST_MOD_TOOLS_DIR": str(root / "missing"),
+                "ProgramFiles": str(root / "missing"),
+                "ProgramFiles(x86)": str(root / "missing"),
+            }
+            with mock.patch.dict(os.environ, env, clear=True), \
+                    mock.patch.object(dst_scml_gen.Path, "home", return_value=root / "home"), \
+                    mock.patch.object(dst_scml_gen.dst_locator, "locate_game_home", return_value=game_home), \
+                    mock.patch.object(dst_scml_gen.shutil, "which", return_value=None):
+                self.assertEqual(exe, dst_scml_gen.find_scml_compiler())
+                self.assertEqual(exe, dst_scml_gen.discover_scml_exe())
+
+    def test_find_scml_compiler_from_path(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = Path(tmp) / "scml.exe"
+            exe.write_bytes(b"fake")
+            with mock.patch.dict(os.environ, {}, clear=True), \
+                    mock.patch.object(dst_scml_gen.Path, "home", return_value=exe.parent / "home"), \
+                    mock.patch.object(dst_scml_gen.dst_locator, "locate_game_home", return_value=None), \
+                    mock.patch.object(dst_scml_gen.Path, "is_file", return_value=False), \
+                    mock.patch.object(dst_scml_gen.shutil, "which", return_value=str(exe)):
+                self.assertEqual(exe, dst_scml_gen.find_scml_compiler())
+
     def test_compile_without_scml_exe_is_unknown(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_png(root / "a.png", 16, 16, lambda x, y: (1, 2, 3, 255))
             res = dst_scml_gen.generate_scml(root / "a.png", name="aitem", preset="ground_item", out_dir=root / "out")
             empty_env = {"DST_MOD_TOOLS_DIR": str(root / "none"), "ProgramFiles": str(root / "none"), "ProgramFiles(x86)": str(root / "none")}
-            with mock.patch.dict(os.environ, empty_env), mock.patch.object(Path, "home", return_value=root / "home"):
+            with mock.patch.dict(os.environ, empty_env), mock.patch.object(Path, "home", return_value=root / "home"), \
+                    mock.patch.object(dst_scml_gen, "find_scml_compiler", return_value=None):
                 out = dst_scml_gen.compile_scml(res["scml"])
                 explicit = dst_scml_gen.compile_scml(res["scml"], scml_exe=root / "missing_scml.exe")
             for r in (out, explicit):

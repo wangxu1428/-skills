@@ -351,6 +351,8 @@ class ScenarioRunnerTests(unittest.TestCase):
 
     def test_generated_probe_contains_helpers_and_markers(self):
         lua = dst_scenario_runner.build_probe_lua(SCENARIO_LUA)
+        self.assertIn("local assert, error, ipairs, pairs, next = G.assert, G.error, G.ipairs, G.pairs, G.next", lua)
+        self.assertIn("local tonumber, tostring, type, unpack = G.tonumber, G.tostring, G.type, G.unpack", lua)
         for needle in ("SCENARIO.step", "SCENARIO.assert_eq", "SCENARIO.spawn", "SCENARIO.save_reload",
                        "GetSaveRecord", "SpawnSaveRecord", "[DST_SCENARIO_STEP]", "[DST_SCENARIO_PASS]",
                        "[DST_SCENARIO_FAIL]", "c_shutdown", "AddSimPostInit", "xpcall"):

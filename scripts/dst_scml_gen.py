@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import dst_asset_audit as audit  # noqa: E402
+import dst_locator  # noqa: E402
 
 FRAME_MS = 33
 NAME_RE = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_-]{0,63}$")
@@ -142,26 +143,55 @@ def generate_scml(input_png: str | Path, *, name: str, preset: str, out_dir: str
     }
 
 
-def discover_scml_exe(explicit: str | Path | None = None) -> Path | None:
-    """Locate scml.exe from an explicit path, DST_MOD_TOOLS_DIR, or standard Steam locations."""
+def find_scml_compiler(explicit: str | Path | None = None) -> Path | None:
+    """Locate Klei's ``scml.exe`` from explicit, Steam, Mod Tools, or PATH locations."""
     if explicit:
         p = Path(explicit)
         return p if p.is_file() else None
+
     roots: list[Path] = []
     env_dir = os.environ.get("DST_MOD_TOOLS_DIR")
     if env_dir:
         roots.append(Path(env_dir))
+
+    # The DST installation is normally a sibling of Don't Starve Mod Tools in
+    # Steam's common directory. Use the locator so custom Steam libraries work.
+    game_home = dst_locator.locate_game_home()
+    if game_home is not None:
+        for ancestor in (Path(game_home), *Path(game_home).parents):
+            if ancestor.name.casefold() == "common":
+                roots.append(ancestor / "Don't Starve Mod Tools")
+                break
+
     for var in ("ProgramFiles(x86)", "ProgramFiles"):
         base = os.environ.get(var)
         if base:
             roots.append(Path(base) / "Steam" / "steamapps" / "common" / "Don't Starve Mod Tools")
+
+    # Common manually chosen Steam locations on Windows installations.
+    for drive in "CDE":
+        for steam_root in (
+            Path(f"{drive}:/Program Files (x86)/Steam"),
+            Path(f"{drive}:/Program Files/Steam"),
+            Path(f"{drive}:/Steam"),
+            Path(f"{drive}:/SteamLibrary"),
+        ):
+            roots.append(steam_root / "steamapps" / "common" / "Don't Starve Mod Tools")
+
     roots.append(Path.home() / ".steam" / "steam" / "steamapps" / "common" / "Don't Starve Mod Tools")
     for root in roots:
         for rel in ("scml.exe", "mod_tools/scml.exe", "buildtools/windows/bin/scml.exe"):
             cand = root / rel
             if cand.is_file():
                 return cand
-    return None
+
+    path_candidate = shutil.which("scml.exe") or shutil.which("scml")
+    return Path(path_candidate) if path_candidate else None
+
+
+def discover_scml_exe(explicit: str | Path | None = None) -> Path | None:
+    """Backward-compatible name for :func:`find_scml_compiler`."""
+    return find_scml_compiler(explicit)
 
 
 def compile_scml(scml_path: str | Path, *, scml_exe: str | Path | None = None, out_anim_dir: str | Path | None = None) -> dict[str, Any]:

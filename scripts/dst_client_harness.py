@@ -195,7 +195,7 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
         current_phase = "modmain"
         # Build all engine-facing globals explicitly; any other global read fails.
         runtime.execute("""
-            __harness_hooks = {class={}, sim={}, player={}, prefab={}}
+            __harness_hooks = {class={}, sim={}, player={}, prefab={}, component={}}
             __harness_keys = {down={}, up={}}
             __harness_objects = {}
             function __harness_new_object(name)
@@ -249,6 +249,7 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 MODROOT='.', modname='client_harness_test',
                 GetModConfigData=function(name) return __harness_config[name] end,
                 AddClassPostConstruct=function(name, fn) record('class', name, fn) end,
+                AddComponentPostInit=function(name, fn) record('component', name, fn) end,
                 AddSimPostInit=function(fn) record('sim', 'sim', fn) end,
                 AddPlayerPostInit=function(fn) record('player', 'player', fn) end,
                 AddPrefabPostInit=function(name, fn) record('prefab', name, fn) end,

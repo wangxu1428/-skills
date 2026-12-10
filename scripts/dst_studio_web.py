@@ -300,7 +300,7 @@ def _build_status_payload(state: StudioState) -> dict[str, Any]:
     scripts_zip = dst_locator.locate_scripts_zip(game_home=override_str)
     return {
         "ok": True,
-        "version": "4.1.0",
+        "version": "4.2.0",
         "python_version": platform.python_version(),
         "platform": sys.platform,
         "game_found": game_home is not None,
@@ -1756,12 +1756,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-mark">DST</div>
       <div>
-        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v4.1</span></h1>
+        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v4.2</span></h1>
         <p>全离线本地运行 · 25 积木仓 + 纯客户端回归 + 工坊预检 · 仅读写受控目录</p>
       </div>
     </div>
     <div class="status-bar">
-      <span id="status-version" class="pill">Studio v4.1</span>
+      <span id="status-version" class="pill">Studio v4.2</span>
       <span id="status-py" class="pill">Python 加载中...</span>
       <span id="status-game" class="pill">游戏检测中...</span>
       <button id="btn-set-game-home" class="btn sm" type="button">手动指定游戏目录</button>
@@ -2320,7 +2320,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function renderStatus() {
       const s = state.status;
       if (!s) return;
-      $("status-version").textContent = "Studio v4.1" + (s.bricks_count ? " · " + s.bricks_count + " 积木" : "");
+      $("status-version").textContent = "Studio v4.2" + (s.bricks_count ? " · " + s.bricks_count + " 积木" : "");
       const pyEl = $("status-py");
       pyEl.textContent = "Python " + s.python_version;
       pyEl.className = "pill ok";

@@ -106,7 +106,10 @@ def _lua_text(atlas_path: str, names: list[str], minimap: bool, mod_id: str | No
     if mod_id:
         head.append(f"-- Mod: {mod_id}")
     head.append("-- Declare in modmain.lua: Asset(\"IMAGE\", <tex>) and Asset(\"ATLAS\", ATLAS_PATH).")
-    lines = head + [f'local ATLAS_PATH = "{atlas_path}"', ""]
+    lines = head + [f'local ATLAS_PATH = "{atlas_path}"',
+                    'if type(GLOBAL) == "table" and type(GLOBAL.resolvefilepath) == "function" then',
+                    '    ATLAS_PATH = GLOBAL.resolvefilepath(ATLAS_PATH)',
+                    "end", ""]
     if minimap:
         lines.append("AddMinimapAtlas(ATLAS_PATH)")
     else:
