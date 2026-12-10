@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "equip_slot_box",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "护符/勋章多格收纳盒",
+  "title_en": "Relic Medal Slot Box",
+  "summary_zh": "专用多格饰品盒：双端注册容器参数、按标签过滤物品，并在服务器端安全汇总盒内被动加成，不改动原版装备栏。",
+  "summary_en": "Dedicated multi-slot relic box: container params on both sides, tag item filter, and a server-side passive aggregator that never touches vanilla EQUIPSLOTS.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["container", "relic", "medal", "equipment", "slots", "passive"],
+  "vanilla_apis": ["containers.params", "MAXITEMSLOTS", "AddPrefabPostInit"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_equip_box.lua", "target": "scripts/{{mod_id}}_equip_box.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

@@ -1,7 +1,7 @@
 # DST Mod Studio — Claude Code Entrypoint
 
-Unified 18-command CLI (run from the repository root):
-`python dst.py <create|bricks|add|plan|scan-needs|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
+Unified 23-command CLI (run from the repository root):
+`python dst.py <create|bricks|add|plan|scan-needs|pack-content|cross-audit|scenario|atlas|scml|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
 
 Read `AGENTS.md` for global operating rules and `SKILL-CATALOG.md` to route work to the smallest relevant playbook or `skills/<skill>/SKILL.md`.
 

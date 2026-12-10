@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "hook_chain",
+  "domain": "ops",
+  "side": "any",
+  "title_zh": "协作式钩子链",
+  "title_en": "Cooperative Hook Chain",
+  "summary_zh": "安全保存并调用原方法的钩子链助手，防止重复挂钩且不污染全局命名空间。",
+  "summary_en": "Cooperative method hook-chaining helper that saves and calls the previous function, blocks double hooking, and never pollutes globals.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["hook", "chain", "wrapper", "monkey patch", "compatibility"],
+  "vanilla_apis": ["AddComponentPostInit"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_hook_chain.lua", "target": "scripts/{{mod_id}}_hook_chain.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

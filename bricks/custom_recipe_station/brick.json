@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "id": "custom_recipe_station",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "自定义制作栏与制作站",
+  "title_en": "Custom Recipe Filter and Station",
+  "summary_zh": "注册自定义制作栏筛选器、制作站原型定义与示例配方，客户端与服务器同时注册。",
+  "summary_en": "Registers a custom crafting filter, a prototyper station definition and a sample recipe on both client and server.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["recipe", "crafting", "filter", "station", "prototyper"],
+  "vanilla_apis": ["AddRecipe2", "AddRecipeFilter", "AddPrototyperDef"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_station_recipes.lua", "target": "scripts/{{mod_id}}_station_recipes.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

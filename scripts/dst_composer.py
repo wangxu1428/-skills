@@ -97,13 +97,16 @@ def _resolve(brick_ids: Iterable[str], bricks: Sequence[dict[str, Any]]) -> list
 
 def _base_template(bricks: Sequence[dict[str, Any]], prompt: str = "") -> str:
     text = (prompt + " " + " ".join(str(b.get(k, "")) for b in bricks for k in ("id", "domain", "title_en", "summary_en"))).lower()
-    if any(word in text for word in ("weapon", "spear", "sword", "武器")): return "weapon"
-    if any(word in text for word in ("structure", "building", "建筑")): return "structure"
-    if any(word in text for word in ("boss", "rpc", "worldgen", "turf", "multiplayer")): return "native_hybrid"
     domains = {str(b.get("domain", "")).lower() for b in bricks}
+    if any(word in text for word in ("native", "dll", "proxy", "egl", "dinput8", "240fps")) or "native" in domains:
+        return "native_hybrid"
+    if any(word in text for word in ("weapon", "spear", "sword", "武器")): return "weapon"
+    if any(word in text for word in ("station", "box", "container", "structure", "building", "工作台", "制作站", "容器", "箱", "盒", "建筑")): return "structure"
+    if any(word in text for word in ("buff", "增益", "药水", "倒计时")): return "buff"
+    if any(word in text for word in ("boss", "rpc", "worldgen", "turf", "multiplayer")): return "native_hybrid"
     if domains and domains <= {"client_ui", "client_hud", "hud"}: return "client_hud"
     if any(word in text for word in ("tweak", "balance", "数值", "调整")): return "tweak"
-    return "native_hybrid" if domains else "tweak"
+    return "tweak"
 
 
 ZH_BRICK_KEYWORDS: dict[str, tuple[str, ...]] = {
@@ -127,6 +130,11 @@ ZH_BRICK_KEYWORDS: dict[str, tuple[str, ...]] = {
     "native_dinput8_proxy": ("dinput8", "原生代理", "dll代理", "原生插件"),
     "native_egl_pacer": ("解锁帧率", "稳帧", "帧率上限", "vsync", "高刷", "240fps", "144hz"),
     "native_safe_deploy": ("安全部署", "备份还原", "一键回滚", "bin64"),
+    "hook_chain": ("钩子链", "函数钩子", "挂钩", "保留原函数", "防覆盖", "兼容其他模组"),
+    "custom_recipe_station": ("制作站", "工作台", "科技站", "制作分类", "配方分类", "专属配方"),
+    "buff_hud_sync": ("增益", "减益", "buff", "状态栏", "倒计时", "效果同步"),
+    "equip_slot_box": ("装备栏", "额外装备栏", "勋章", "勋章盒", "徽章", "徽章盒", "护符栏", "饰品栏"),
+    "farming_cooking": ("料理", "烹饪锅", "食谱", "作物", "种植", "农场"),
 }
 
 
@@ -151,7 +159,10 @@ def plan_bricks(prompt: str, bricks: Sequence[dict[str, Any]]) -> dict[str, Any]
     except BrickError as exc: resolved, conflicts = [], [{"error": str(exc)}]
     ids = [b["id"] for b in resolved]
     template = _base_template(resolved or [b for _, b in ranked], prompt)
-    command = "dst.py add --template " + template + ((" --bricks " + " ".join(ids)) if ids else "")
+    command = (
+        f"dst.py create --template {template} --mod-id my_mod --out ./build/my_mod && "
+        + "dst.py add ./build/my_mod " + " ".join(ids)
+    ) if ids else f"dst.py create --template {template} --mod-id my_mod --out ./build/my_mod"
     return {"ok": not conflicts, "prompt": prompt, "brick_ids": ids, "bricks": ids, "conflicts": conflicts,
             "base_template": template, "recommended_template": template, "command": command,
             "scores": [{"id": b["id"], "score": score} for score, b in ranked]}
@@ -194,7 +205,7 @@ def _marked(text: str, marker: str, body: str) -> str:
 
 def _insert_table_values(text: str, table: str, values: Sequence[str]) -> str:
     if not values: return text
-    match = re.search(rf"\b{re.escape(table)}\s*=\s*\{{", text)
+    match = re.search(rf"\b{re.escape(table)}\s*=\s*(?:{re.escape(table)}\s+or\s+)?\{{", text)
     if not match:
         render = lambda value: value if table == "Assets" and value.startswith("Asset(") else _lua(value)
         return text.rstrip() + f"\n\n{table} = {{\n" + "".join(f"    {render(v)},\n" for v in values) + "}\n"
@@ -214,20 +225,24 @@ def _insert_table_values(text: str, table: str, values: Sequence[str]) -> str:
     additions = [v for v in values if not (re.search(re.escape(v), existing) if table == "Assets" and v.startswith("Asset(") else re.search(r"['\"]" + re.escape(v) + r"['\"]", existing))]
     if additions:
         render = lambda value: value if table == "Assets" and value.startswith("Asset(") else _lua(value)
-        return text[:pos - 1].rstrip() + "\n" + "".join(f"    {render(v)},\n" for v in additions) + text[pos - 1:]
+        prefix = text[:pos - 1].rstrip()
+        if existing.strip() and not prefix.endswith((",", ";", "{")):
+            prefix += ","
+        return prefix + "\n" + "".join(f"    {render(v)},\n" for v in additions) + text[pos - 1:]
     return text
 
 
 def _mod_id_for(mod_dir: Path, explicit: str | None) -> str:
     if explicit: return explicit
-    manifest = mod_dir / "dst_scaffold_manifest.json"
-    if manifest.is_file():
-        try:
-            data = json.loads(manifest.read_text(encoding="utf-8"))
-            candidate = data.get("mod_id") or (data.get("spec") or {}).get("mod_id")
-            if candidate: return str(candidate)
-        except (OSError, json.JSONDecodeError, AttributeError): pass
-    return re.sub(r"[^a-z0-9_]", "_", mod_dir.name.lower())
+    for fname in ("dst_scaffold_manifest.json", "dst_bricks_manifest.json", "content_pack.json"):
+        manifest = mod_dir / fname
+        if manifest.is_file():
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+                candidate = data.get("mod_id") or (data.get("spec") or {}).get("mod_id")
+                if candidate: return str(candidate)
+            except (OSError, json.JSONDecodeError, AttributeError): pass
+    return re.sub(r"[^a-z0-9_]", "_", mod_dir.resolve().name.lower())
 
 
 def _brick_source(brick: dict[str, Any], relative: str) -> Path:
@@ -300,6 +315,10 @@ def add_bricks(mod_dir: str | Path, brick_ids: Sequence[str], bricks: Sequence[d
             dest_rel = _substitute(item.get("dest", item.get("target")), identifier, bid).replace("\\", "/")
             dest = (mod_path / dest_rel).resolve()
             if not dest.is_relative_to(mod_path.resolve()): raise BrickError(f"Brick {bid}: destination escapes mod directory")
+            if dest.name == "publishedfileid.txt" and dest.is_file():
+                existing_id = dest.read_text(encoding="utf-8", errors="replace").strip()
+                if existing_id and existing_id != "0":
+                    continue
             _atomic_write(dest, _substitute(source_path.read_text(encoding="utf-8"), identifier, bid))
             payload["files_written"].append(str(dest))
         if brick.get("modmain_snippet"):

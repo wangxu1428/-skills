@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "farming_cooking",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "自定义烹饪食材与季节加成",
+  "title_en": "Custom Cooking Ingredient with Season Bonus",
+  "summary_zh": "注册自定义烹饪锅食材与菜肴（AddIngredientValues/AddCookerRecipe），并用 WatchWorldState 安全监听季节变化调整食材加成。",
+  "summary_en": "Registers a custom crockpot ingredient and dish with AddIngredientValues/AddCookerRecipe and a safe WatchWorldState season-aware bonus.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["cooking", "crockpot", "ingredient", "farming", "season", "food"],
+  "vanilla_apis": ["AddCookerRecipe", "AddIngredientValues", "AddRecipe2"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_cooking.lua", "target": "scripts/{{mod_id}}_cooking.lua"},
+    {"source": "files/scripts/prefabs/brick_herb.lua", "target": "scripts/prefabs/{{mod_id}}_herb.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

@@ -487,12 +487,15 @@ class TestDstStudioWeb(unittest.TestCase):
         self.assertTrue((self.sample_mod / "modmain.lua.bak").is_file())
 
     def test_v4_bricks_client_test_and_publish_dry_run_flow(self) -> None:
-        # 1. GET /api/bricks returns all 20 bricks with zero _root leakage
+        # 1. GET /api/bricks returns all 25+ bricks with zero _root leakage
         st, _, raw = self._request("GET", "/api/bricks")
         self.assertEqual(st, 200, raw.decode("utf-8"))
         bricks_res = json.loads(raw)
         self.assertTrue(bricks_res["ok"])
-        self.assertEqual(bricks_res["count"], 20)
+        self.assertGreaterEqual(bricks_res["count"], 25)
+        brick_ids = {b["id"] for b in bricks_res["bricks"]}
+        self.assertEqual(bricks_res["count"], len(brick_ids))
+        self.assertTrue({"hook_chain", "custom_recipe_station", "buff_hud_sync", "equip_slot_box", "farming_cooking"}.issubset(brick_ids))
         self.assertTrue(all("_root" not in b for b in bricks_res["bricks"]))
 
         # 2. POST /api/bricks/plan recommends bricks and base template

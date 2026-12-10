@@ -14,7 +14,10 @@
 | Create timed buff / skill | `playbooks/06-buff-skill.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template buff --out <MOD_DIR> --json` | `skills/dst-gameplay-survival` |
 | Create original playable character | `playbooks/07-original-character.md` | `python scripts/dst_scaffold.py --spec <spec.json> --template character --out <MOD_DIR> --json` | `skills/dst-character-design` |
 | Diagnose & fix crash / log error | `playbooks/08-fix-crash-with-doctor.md` | `python scripts/dst_doctor.py --mod-dir <MOD_DIR> --json` | `skills/dst-qa-verification` |
-| Compose modular capability bricks (20 bricks) | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py plan "<idea>" --json` -> `python dst.py add <MOD_DIR> <brick_id>... --json` | `skills/dst-mod-architecture` |
+| Compose modular capability bricks (25 bricks) | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py plan "<idea>" --json` -> `python dst.py add <MOD_DIR> <brick_id>... --json` | `skills/dst-mod-architecture` |
+| Build overhaul content pack (10+ items/recipes/buffs) | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py pack-content build <pack.json> --out <MOD_DIR> --lint` | `skills/dst-gameplay-survival` |
+| Cross-file Event/RPC/Prefab audit & server scenario | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py cross-audit <MOD_DIR> --strict --json` -> `python dst.py scenario <MOD_DIR> --json` | `skills/dst-qa-verification` |
+| Batch multi-icon Atlas & `.scml` animation skeletons | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py atlas <DIR> --out-tex ... --out-xml ...` / `python dst.py scml <PNG> ...` | `skills/dst-assets-vfx` |
 | Build pure-client HUD / hotkey / camera mod | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py create --template client_hud --mod-id <id> --out <MOD_DIR>` -> `python dst.py client-test <MOD_DIR> --json` | `skills/dst-world-ui` |
 | Pack icons, verify assets & Workshop dry-run | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py tex pack <in.png> <out.tex>` -> `python dst.py publish <MOD_DIR> --dry-run --json` | `skills/dst-assets-vfx` |
 | Multi-mod conflict scan / native x64 hybrid | `WEAK_MODEL_GUARDRAILS.md` | `python dst.py radar --json` / `python dst.py native doctor --json` | `skills/dst-qa-verification` |

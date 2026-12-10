@@ -2724,14 +2724,24 @@ def _write_files_atomically(files: dict[str, str], target_dir: Path, *, force: b
                 raise FileExistsError(f"Destination already exists: {target_dir}")
             backup = Path(tempfile.mkdtemp(prefix=f".{target_dir.name}_bak_", dir=str(parent)))
             backup.rmdir()
-            shutil.move(str(target_dir), str(backup))
             try:
-                shutil.move(str(staging), str(target_dir))
-            except Exception:
-                if not target_dir.exists() and backup.exists():
-                    shutil.move(str(backup), str(target_dir))
-                raise
-            shutil.rmtree(backup, ignore_errors=True)
+                shutil.move(str(target_dir), str(backup))
+            except OSError:
+                # Windows raises WinError 32 when target_dir is an open cwd (--out .).
+                # Fall back to atomic per-file replacement inside target_dir.
+                for rel_path in files:
+                    src_file = staging / rel_path
+                    dst_file = target_dir / rel_path
+                    dst_file.parent.mkdir(parents=True, exist_ok=True)
+                    os.replace(str(src_file), str(dst_file))
+            else:
+                try:
+                    shutil.move(str(staging), str(target_dir))
+                except Exception:
+                    if not target_dir.exists() and backup.exists():
+                        shutil.move(str(backup), str(target_dir))
+                    raise
+                shutil.rmtree(backup, ignore_errors=True)
         else:
             shutil.move(str(staging), str(target_dir))
     finally:

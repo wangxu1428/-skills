@@ -1079,11 +1079,22 @@ def collect_mod_evidence(
             continue
         code = _strip_lua_comments(code_raw)
 
-        # PrefabFiles = { "a", "b" }
-        pf_match = re.search(r"\bPrefabFiles\s*=\s*\{([\s\S]*?)\}", code)
+        # PrefabFiles = { "a", "b" } or table.insert(PrefabFiles, "a")
+        pf_match = re.search(r"\bPrefabFiles\s*=\s*(?:PrefabFiles\s+or\s+)?\{([\s\S]*?)\}", code)
         if pf_match:
             for item in re.findall(r'["\']([^"\']+)["\']', pf_match.group(1)):
                 declared_prefabs.add(item)
+                has_prefabs_or_netvars = True
+        local_str_vars = {
+            lm.group(1): lm.group(2)
+            for lm in re.finditer(r'\blocal\s+([A-Za-z_]\w*)\s*=\s*["\']([^"\']+)["\']', code)
+        }
+        for im in re.finditer(r'table\.insert\s*\(\s*PrefabFiles\s*,\s*([^)]+)\)', code):
+            arg = im.group(1).strip()
+            lit = re.match(r'^["\']([^"\']+)["\']$', arg)
+            name = lit.group(1) if lit else local_str_vars.get(arg)
+            if name:
+                declared_prefabs.add(name)
                 has_prefabs_or_netvars = True
 
         # Assets = { Asset("ATLAS", "..."), ... }
@@ -1091,9 +1102,9 @@ def collect_mod_evidence(
             ln = code[: am.start()].count("\n") + 1
             declared_assets.append((top_name, am.group(1), am.group(2), ln))
 
-        # RegisterInventoryItemAtlas
+        # RegisterInventoryItemAtlas (direct string or resolvefilepath("..."))
         for rm in re.finditer(
-            r'RegisterInventoryItemAtlas\s*\(\s*["\']([^"\']+)["\']\s*,\s*["\']([^"\']+)["\']\s*\)',
+            r'RegisterInventoryItemAtlas\s*\(\s*(?:(?:[A-Za-z_]\w*\.)?resolvefilepath\s*\(\s*)?["\']([^"\']+)["\']\s*\)?\s*,\s*["\']([^"\']+)["\']\s*\)',
             code,
         ):
             registered_atlases.add((rm.group(1), rm.group(2)))

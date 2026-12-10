@@ -300,7 +300,7 @@ def _build_status_payload(state: StudioState) -> dict[str, Any]:
     scripts_zip = dst_locator.locate_scripts_zip(game_home=override_str)
     return {
         "ok": True,
-        "version": "4.0.0",
+        "version": "4.1.0",
         "python_version": platform.python_version(),
         "platform": sys.platform,
         "game_found": game_home is not None,
@@ -1360,7 +1360,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="studio-token" content="__STUDIO_TOKEN_ATTR__">
-  <title>饥荒联机版 · 零门槛造 Mod 工坊 v4.0 (DST Mod Studio)</title>
+  <title>饥荒联机版 · 零门槛造 Mod 工坊 (DST Mod Studio)</title>
   <style nonce="__STUDIO_NONCE__">
     :root {
       --bg: #13110f;
@@ -1756,12 +1756,12 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     <div class="brand">
       <div class="brand-mark">DST</div>
       <div>
-        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v4.0</span></h1>
-        <p>全离线本地运行 · 20 积木仓 + 纯客户端回归 + 工坊预检 · 仅读写受控目录</p>
+        <h1>饥荒联机版 · 零命令行造 Mod 工坊 <span class="pill">v4.1</span></h1>
+        <p>全离线本地运行 · 25 积木仓 + 纯客户端回归 + 工坊预检 · 仅读写受控目录</p>
       </div>
     </div>
     <div class="status-bar">
-      <span id="status-version" class="pill">Studio v4.0</span>
+      <span id="status-version" class="pill">Studio v4.1</span>
       <span id="status-py" class="pill">Python 加载中...</span>
       <span id="status-game" class="pill">游戏检测中...</span>
       <button id="btn-set-game-home" class="btn sm" type="button">手动指定游戏目录</button>
@@ -2062,10 +2062,10 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
       <div id="bricks-composer-panel" class="card">
         <div class="row" style="justify-content:space-between;margin-bottom:8px;">
           <div>
-            <h2 style="margin:0;">20 块正交能力积木仓（可视化规划与拼装）</h2>
+            <h2 style="margin:0;">25 块正交能力积木仓（可视化规划与拼装）</h2>
             <p class="muted" style="margin:4px 0 0;">用一句话自动匹配推荐模板与积木，或直接勾选能力块一键合成草稿并执行严格 Lint。</p>
           </div>
-          <span id="brick-selected-count" class="pill">已选 0 / 20 块</span>
+          <span id="brick-selected-count" class="pill">已选 0 / 25 块</span>
         </div>
 
         <div class="row" style="margin:10px 0;">
@@ -2320,7 +2320,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
     function renderStatus() {
       const s = state.status;
       if (!s) return;
-      $("status-version").textContent = "Studio v4.0" + (s.bricks_count ? " · " + s.bricks_count + " 积木" : "");
+      $("status-version").textContent = "Studio v4.1" + (s.bricks_count ? " · " + s.bricks_count + " 积木" : "");
       const pyEl = $("status-py");
       pyEl.textContent = "Python " + s.python_version;
       pyEl.className = "pill ok";
@@ -3483,7 +3483,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
 
     // TAB 6: v4.0 Bricks Composer, Client Test & Publish Dry-Run
     function updateBrickSelectedCounter() {
-      const total = state.bricks.length || 20;
+      const total = state.bricks.length || 25;
       $("brick-selected-count").textContent = "已选 " + state.selectedBricks.size + " / " + total + " 块";
     }
 

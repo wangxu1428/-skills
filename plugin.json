@@ -1,11 +1,11 @@
 {
   "name": "dst-mod-studio",
   "displayName": "DST Mod Studio",
-  "version": "4.0.0",
-  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: 10 templates, 20 composable capability bricks, unified 18-command dst.py CLI, dedicated-server smoke probes, pure-client Lua 5.1 harness, Stage 3 runtime crash auto-repair, multi-mod conflict radar, Steam Workshop publisher, optional x64 native toolchain, local Web Studio, and read-only vanilla source graph.",
+  "version": "4.1.0",
+  "description": "Zero-dependency Don't Starve Together modding suite for any AI model: 10 templates, 25 composable capability bricks, data-driven bulk content pack compiler, cross-file contract auditor & mod graph, custom headless server scenario runner, multi-icon KTEX atlas & .scml skeleton generators, unified 23-command dst.py CLI, pure-client Lua 5.1 harness, Steam Workshop publisher, optional x64 native toolchain, local Web Studio, and read-only vanilla source graph.",
   "suggestedPrompts": [
-    "双击 start_studio.bat 或用 dst.py plan / create / add 拼装积木，帮我做一个原创可联机 Mod",
-    "用 dst.py doctor 诊断我最新的饥荒崩溃日志，或用 dst.py radar 排查多 Mod 混装冲突",
-    "用 dst.py client-test / test --smoke / publish --dry-run 完成发版前全链路检查与工坊预检"
+    "双击 start_studio.bat 或用 dst.py plan / create / add / pack-content 构建原创可联机 Mod 或中型大修包",
+    "用 dst.py cross-audit --strict / scenario / radar / doctor 全链路排查跨文件契约、专服业务剧本与混装冲突",
+    "用 dst.py atlas / scml / client-test / publish --dry-run 完成批量图标合图、动画骨架、客户端回归与工坊预检"
   ]
 }

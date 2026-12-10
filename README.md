@@ -1,53 +1,54 @@
-# DST Mod Studio v4.0
+# DST Mod Studio
 
-不用懂代码，也可以把自己的饥荒想法做成原创、合规、可联机的 Mod。DST Mod Studio v4.0 提供 **10 套脚手架模板 + 20 块可组合能力积木 + 统一 18 命令 `dst.py` 工具链 + 本地可视化工坊**，覆盖从查原版源码、拼装功能、静态与实机回归到 Steam 创意工坊预检推送的全流程。
+不用懂代码，也可以把自己的饥荒想法做成原创、合规、可联机的 Mod；更支持以**数据驱动批量内容工厂 + 25 块大修能力积木 + 跨文件契约审计 + 专服业务剧本 + 多图标合图/SCML 骨架生成**推进中大型大修开发。DST Mod Studio 提供 **10 套脚手架模板 + 25 块可组合能力积木 + 统一 23 命令 `dst.py` 工具链 + 本地可视化工坊**。
 
 > ### 「把这句话复制给你的 AI，不懂代码也能直接开工」
 >
 > ```text
-> 请按照 https://github.com/wangxu1428/-skills 中的 DST Mod Studio 指引，带我一步步制作一个原创、合规、可联机的饥荒联机版 Mod。先用 dst.py plan 规划模板与积木，再生成文件并运行检查；不要猜测游戏 API。
+> 请按照 https://github.com/wangxu1428/-skills 中的 DST Mod Studio 指引，带我一步步制作一个原创、合规、可联机的饥荒联机版 Mod。先用 dst.py plan 规划模板与积木（批量物品用 dst.py pack-content），再生成文件并运行 lint / cross-audit / client-test / scenario 检查；不要猜测游戏 API。
 > ```
 >
 > 不想使用命令行？Windows 双击 [`start_studio.bat`](./start_studio.bat)，打开本地可视化 Web Studio。
 
 ## 为什么不只裸问 AI？对比矩阵
 
-| 环节 | Bare AI Whole-File | DST Mod Studio v4.0 |
+| 环节 | Bare AI Whole-File | DST Mod Studio |
 | :--- | :--- | :--- |
 | 查游戏源码 | 依赖模型记忆，容易猜错 API | 只读本地 `scripts.zip`，SQLite + FTS5 检索 50,000+ 符号，增量缓存秒级查询 |
-| 模块化搭建 | 每次从零手写整文件，容易漏边界 | **10 套模板 + 20 块可拼装积木**（`dst.py plan` / `add` / `scan-needs`），幂等注入 `modinfo` / `modmain` / `modworldgenmain` |
-| 制作图标 | 手动转换并反复进游戏试错 | PNG → 合法 KTEX + Atlas XML（`dst.py tex`），Web 工坊内置 64×64 背包格 Canvas 预览 |
+| 模块化与批量内容 | 手写几十上百个重复 Prefab 易漏字段 | **10 套模板 + 25 块大修积木 + `dst.py pack-content` 数据驱动内容工厂**，1 份 JSON 幂等生成批量 Prefabs / Recipes / 中英 `STRINGS` |
+| 批量图标与动画骨架 | 逐张转图、手算 UV、手写 `.scml` 极易报错 | **`dst.py atlas`** 批量合图（最多 256 图标 + 边缘防渗色填充 + `RegisterInventoryItemAtlas` Lua）+ **`dst.py scml`** 生成 3 类过审 `.scml` 骨架 |
+| 跨文件契约与 Mod 图谱 | 单文件检查抓不到事件拼写错与 RPC 参数漂移 | **`dst.py cross-audit`** 跨文件对账 Event 拼写相近词、RPC 参数个数（含 `player`/`shardid` 首参偏移）、Prefab/Asset/`STRINGS` 断链并产出 Mod 自身符号图谱 |
 | 纯客户端回归 | 无法离线验证 `modinfo` 沙箱与 HUD 销毁 | `dst.py client-test`：`lupa.lua51` 跑双语裸沙箱 `modinfo`、`__STRICT`、`Controls`/`MapScreen` 与快捷键防误触清理 |
-| 服务器验证 | 通常只能静态阅读代码 | 隔离无头专用服务器 `--smoke` 探针：`spawn` / `equip_or_use` / `attack_living` / `attack_inanimate` / `save_load` / `tweak` / `cleanup_and_delayed` |
-| 运行时崩溃 | 需要自己翻日志反复排查 | Stage 3 运行时崩溃自动修复：`dst_doctor` 开方、行号到槽位反查与超限原子回滚 |
-| 多 Mod 共存 | 难以发现破坏性 Hook 和命名冲突 | `dst.py radar` 覆盖 6 类混装冲突，支持双语 `modinfo` 解析与 `--timeout-ms` 限幅 |
-| 创意工坊发布 | 手写 `workshop.vdf`，常误传日志或源码 | `dst.py publish`：AppID `322330` 前置硬门禁、自动剔除开发/测试/原生编译产物、安全 `--dry-run` 预演与显式 `--confirm-publish` |
+| 服务器与业务剧本验证 | 通常只能静态阅读代码 | 隔离无头专服通用 `--smoke` 探针 + **`dst.py scenario`** 运行自定义联机业务验收剧本（`SCENARIO.step` / `save_reload`） |
+| 运行时崩溃与多 Mod 共存 | 自己翻日志、难查破坏性 Hook | Stage 3 自动修复（`dst_doctor` + 行号反查槽位 + 原子回滚）+ `dst.py radar` 6 类混装冲突雷达 |
+| 创意工坊发布 | 手写 `workshop.vdf`，常误传日志或源码 | `dst.py publish`：AppID `322330` 前置硬门禁、自动剔除开发/测试/原生二进制、安全 `--dry-run` 预演与显式 `--confirm-publish` |
 | 原生混合（可选） | 缺 PE64 检查与无外链 DLL 校验 | `dst.py native`：只读 PE64 导入/导出与 `.text` RIP 交叉引用、多编译器构建、独立进程 `LoadLibraryW` 验证 |
-| 可复现对比 | 难以横向评测不同模型 | `python dst.py bench --mock --markdown`：离线 24 题基线裸问 AI 0/24（72 条严格 lint 问题）vs 受限槽位 24/24（0 问题）；`--profile <id>` 可实测自有 LLM |
+| 可复现对比 | 难以横向评测不同模型 | `python dst.py bench --mock --markdown`：离线 24 题基线裸问 AI 0/24（72 条严格 lint 问题）vs 受限槽位 24/24（0 问题） |
 
-## 20 块可组合能力积木（`python dst.py bricks`）
+## 25 块可组合能力积木（`python dst.py bricks`）
 
 | 领域 | 已入库积木 ID |
 | :--- | :--- |
 | **Client UI / UX（5）** | `hud_widget`、`hotkey_guard`、`draggable_persist`、`camera_smooth`、`container_ui` |
 | **Networking / Shards（4）** | `replica_netvar`、`mod_rpc`、`shard_sync`、`user_command` |
-| **Gameplay & WorldGen（4）** | `action_sg_predict`、`boss_brain_sg`、`skilltree`、`worldgen_tile` |
-| **Ops & Release（4）** | `bilingual_config`、`save_migration`、`modicon_preview`、`workshop_publish` |
+| **Gameplay & Overhaul（8）** | `action_sg_predict`、`boss_brain_sg`、`skilltree`、`worldgen_tile`、`custom_recipe_station`、`buff_hud_sync`、`equip_slot_box`、`farming_cooking` |
+| **Ops & Release（5）** | `bilingual_config`、`save_migration`、`modicon_preview`、`workshop_publish`、`hook_chain` |
 | **Native Hybrid（3）** | `native_dinput8_proxy`、`native_egl_pacer`、`native_safe_deploy` |
 
 ## 当前能力与诚实验证状态（`UNKNOWN ≠ PASS`）
 
 | 能力 | 状态 | 验证记录 |
 | :--- | :--- | :--- |
-| 统一 `dst.py` 18 命令命令行 | ✅ 自动化通过 | `create` / `bricks` / `add` / `plan` / `scan-needs` / `graph` / `assets` / `tex` / `native` / `lint` / `client-test` / `doctor` / `radar` / `test` / `pack` / `publish` / `studio` / `bench` |
-| 10 套模板 + 20 块能力积木仓 | ✅ 自动化通过 | 全部积木通过 schema、幂等合成、`dst_lint --strict` 与 `dst_conflict_radar` 回归 |
+| 统一 `dst.py` 23 命令命令行 | ✅ 自动化通过 | 全 23 个子命令含新增 `pack-content` / `cross-audit` / `scenario` / `atlas` / `scml` 均通过路由与 `--help` 转发单测 |
+| 10 模板 + 25 积木 + `pack-content` 批量工厂 | ✅ 自动化通过 | 25 块积木与 10 物品样例大修包均通过 `dst_lint --strict`（0 错 0 警）、`dst_conflict_radar`（0 冲突）与 Lua 5.1 沙箱校验 |
+| 跨文件契约审计与专服业务剧本（`cross-audit` / `scenario`） | ✅ 自动化通过 | 6 类跨文件规则（含 Event 拼错与 RPC 首参偏移）及 `--dry-run` / 假专服解析单测全绿；无本机专服时 `scenario` 诚实报 `UNKNOWN` |
+| 多图标合图 Atlas 与 `.scml` 骨架生成（`atlas` / `scml`） | ✅ 自动化通过 | 12 图标合图 UV 采样回读与 3 套 `.scml` 骨架均 0 错 0 警通过 `dst_asset_audit` 与严格 lint；未装 `scml.exe` 时 `--compile` 诚实报 `UNKNOWN` |
+| 本地可视化 Web Studio（含 Tab 6 积木/实测面板） | ✅ 单测 + 浏览器实测通过 | 单测与 `http://127.0.0.1` 真机点击 0 控制台报错、中文规划→合成→客户端回归全绿 |
 | 纯客户端 Lua 5.1 行为回归（`client-test`） | ✅ 自动化通过 | 验证裸沙箱双语 `modinfo`、`__STRICT`、`MapScreen` 生命周期与键位清理；缺失 `lupa` 时降级报 `UNKNOWN` |
-| Steam 创意工坊发布管线（`publish`） | ✅ 预演与单测通过 | 前置门禁、干净暂存、VDF 转义与越界符号链接拒绝已测；真实 `steamcmd` 线上上传需本机账号显式 `--confirm-publish` |
-| 隔离无头专用服务器 `--smoke` | ✅ 实机通过 | 本地 DST 专用服务器 8/8 探针 PASS（0 Lua 错误、0 残留）；无本地专服时离线单测覆盖 dry-run 与解析 |
-| Stage 3 运行时崩溃热自愈与 24 题基准 | ✅ 自动化通过 | `dst_doctor` + 行号反查槽位 + 失败原子回滚全闭环；离线基准 24/24 vs 0/24 |
-| 多 Mod 冲突雷达（`radar`） | ✅ 实机与单测通过 | 覆盖 6 类冲突，支持双语三元 `name` 与嵌套配置防误判；真实多 Mod 扫描 0 崩溃 |
-| 原生 x64 PE64 工具链（`native`） | ✅ 自动化通过 | PE64 解析与 CLI 单测离线通过；配置本机 C++ 编译器（`--compiler` / `DST_CPP_COMPILER`）可完成 DLL 编译与 `LoadLibraryW` 实测 |
-| Steam 图形客户端实机画面渲染 | ⚠️ 视本机实测 | 无头与沙箱回归不可替代进游戏肉眼查看；最终视觉效果须由玩家在本地 DST 图形客户端中确认 |
+| Steam 创意工坊发布管线（`publish`） | ✅ 预演与单测通过 | 前置门禁、干净暂存、VDF 转义与越界符号链接拒绝已测；线上上传需显式 `--confirm-publish` |
+| 隔离无头专用服务器 `--smoke` / 多 Mod 冲突雷达 | ✅ 实机通过 | 本地 DST 专用服务器 8/8 探针 PASS；真实多 Mod 冲突雷达扫描 0 崩溃 |
+| 原生 x64 PE64 工具链（`native`） | ✅ 自动化通过 | PE64 解析与 CLI 单测离线通过；配置 `DST_CPP_COMPILER` 可跑通 DLL 编译与 `LoadLibraryW` 实测 |
+| Steam 图形客户端实机视觉与真机 `scml.exe` 编译 | ⚠️ 视本机实测 | 无头与沙箱回归不可替代进游戏肉眼查看；`scml.exe` 实机编译需安装官方 Don't Starve Mod Tools |
 
 ## 快速开始
 
@@ -92,13 +93,17 @@ python dst.py bench --mock --markdown
 
 | 引擎 / 目录 | 用途 |
 | :--- | :--- |
-| `dst.py` | 统一 18 命令入口，覆盖创建、积木拼装、图谱、资源、原生编译、测试、排雷与工坊推送 |
-| `bricks/` + `scripts/dst_composer.py` | 20 块正交 DST 能力积木仓与幂等合成器（`bricks` / `plan` / `add` / `scan-needs`） |
+| `dst.py` | 统一 23 命令入口，覆盖创建、积木拼装、批量内容工厂、跨文件审计、业务剧本、批量合图/SCML、原生编译与工坊推送 |
+| `bricks/` + `scripts/dst_composer.py` | 25 块正交 DST 能力积木仓与幂等合成器（`bricks` / `plan` / `add` / `scan-needs`） |
+| `scripts/dst_content_pack.py` | 数据驱动批量内容包编译器（`pack-content`：1 份 JSON 幂等生成 Prefabs / Recipes / 中英 `STRINGS` / Buffs） |
+| `scripts/dst_cross_audit.py` | 跨文件 6 项契约审计（Event / RPC 参数 / PrefabFiles / Assets / `STRINGS`）与 Mod 自身符号图谱（`cross-audit`） |
+| `scripts/dst_scenario_runner.py` | 无头专服自定义业务剧本验收器（`scenario`：`SCENARIO.step` / `save_reload` + 自动 `dst_doctor` 诊断） |
+| `scripts/dst_atlas_builder.py` / `scripts/dst_scml_gen.py` | 多图标自动合图 Atlas（`atlas`）与 3 类标准 Spriter `.scml` 骨架生成器（`scml`） |
 | `scripts/dst_scaffold.py` / `scripts/dst_wizard.py` | 10 套确定性模板（含 `client_hud` 与 `native_hybrid`）与中文命令行向导 |
 | `scripts/dst_client_harness.py` | 基于 `lupa.lua51` 的纯客户端 Mod 裸沙箱与 HUD/快捷键生命周期回归引擎 |
 | `scripts/dst_workshop_publish.py` | Steam Workshop（AppID `322330`）前置门禁、干净暂存、`workshop.vdf` 生成与安全推送 |
 | `scripts/dst_native.py` | 纯标准库 PE64 只读剖析、跨编译器 x64 DLL 构建与独立进程 `LoadLibraryW` 验证 |
-| `scripts/dst_studio_web.py` | 本地可视化 Web Studio v4.0（64×64 物品栏预检、冲突雷达、Tab 6 20 积木拼装 / 纯客户端实测 / 工坊安全预检） |
+| `scripts/dst_studio_web.py` | 本地可视化 Web Studio（64×64 物品栏预检、冲突雷达、Tab 6 25 积木拼装 / 纯客户端实测 / 工坊安全预检） |
 | `scripts/dst_lint.py` / `scripts/dst_asset_audit.py` | Lua 5.1 静态语法、联机同步规则与贴图/Atlas/SCML 资源审计 |
 | `scripts/dst_graph.py` / `scripts/dst_snapshot.py` | 本地只读 `scripts.zip` SQLite + FTS5 源码图谱与跨版本 API Diff |
 | `scripts/dst_doctor.py` / `scripts/dst_slot_agent.py` | 崩溃诊断、受限槽位 3 轮静态/2 轮运行时自愈与原子回滚 |

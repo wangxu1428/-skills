@@ -27,6 +27,11 @@ COMMANDS = {
     "publish": ("scripts/dst_workshop_publish.py", "Pre-flight check, stage, and publish to Steam Workshop"),
     "studio": ("scripts/dst_studio_web.py", "Open the local visual Mod Studio"),
     "bench": ("tests/bench_guardrails.py", "Compare generation guardrails offline or by profile"),
+    "pack-content": ("scripts/dst_content_pack.py", "Generate bulk prefabs, recipes, and strings from content_pack.json"),
+    "cross-audit": ("scripts/dst_cross_audit.py", "Audit cross-file Event/RPC/Prefab/Asset/STRINGS contracts & mod graph"),
+    "scenario": ("scripts/dst_scenario_runner.py", "Run custom gameplay verification scenarios on headless Dedicated Server"),
+    "atlas": ("scripts/dst_atlas_builder.py", "Pack multiple PNG icons into one KTEX/XML atlas and Lua registration"),
+    "scml": ("scripts/dst_scml_gen.py", "Generate audit-clean Spriter .scml skeletons from static PNG art"),
 }
 
 COMMAND_PREFIXES = {

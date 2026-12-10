@@ -26,15 +26,21 @@ class UnifiedCliTests(unittest.TestCase):
             "create", "bricks", "add", "plan", "scan-needs", "graph", "assets",
             "tex", "native", "lint", "client-test", "doctor", "radar", "test",
             "pack", "publish", "studio", "bench",
+            "pack-content", "cross-audit", "scenario", "atlas", "scml",
         ):
             self.assertIn(command, result.stdout)
+
+    def test_v5_commands_forward_help(self) -> None:
+        for command in ("pack-content", "cross-audit", "scenario", "atlas", "scml"):
+            result = self.run_cli(command, "--help")
+            self.assertEqual(0, result.returncode, f"{command}: {result.stderr}")
 
     def test_bricks_lists_catalog_json(self) -> None:
         result = self.run_cli("bricks", "--json")
         self.assertEqual(0, result.returncode, result.stderr + result.stdout)
         payload = json.loads(result.stdout)
         self.assertTrue(payload["ok"])
-        self.assertGreaterEqual(len(payload["bricks"]), 17)
+        self.assertGreaterEqual(len(payload["bricks"]), 25)
 
     def test_create_client_hud_template_passes_strict_lint(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

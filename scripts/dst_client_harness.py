@@ -156,6 +156,9 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 function obj:Start() self.active=true end
                 function obj:OnBecomeActive() self.active=true; self.calls.OnBecomeActive=(self.calls.OnBecomeActive or 0)+1 end
                 function obj:OnDestroy() self.active=false; self.calls.OnDestroy=(self.calls.OnDestroy or 0)+1 end
+                function obj:ListenForEvent(ev, fn) self.listeners=self.listeners or {}; self.listeners[ev]=self.listeners[ev] or {}; table.insert(self.listeners[ev], fn) end
+                function obj:RemoveEventCallback(ev, fn) if self.listeners and self.listeners[ev] then for idx=#self.listeners[ev],1,-1 do if self.listeners[ev][idx]==fn then table.remove(self.listeners[ev], idx) end end end end
+                function obj:PushEvent(ev, data) if self.listeners and self.listeners[ev] then for _, fn in ipairs(self.listeners[ev]) do fn(self, data) end end end
                 return obj
             end
         """)
@@ -211,12 +214,18 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 select=select, tonumber=tonumber, tostring=tostring, type=type, unpack=unpack,
                 xpcall=xpcall, math=math, string=string, table=table, coroutine=coroutine,
                 GLOBAL=false, TheWorld={ismastersim=false},
-                STRINGS={NAMES={}, RECIPE_DESC={}, CHARACTERS={GENERIC={DESCRIBE={}}}},
+                PrefabFiles={}, Assets={},
+                STRINGS={NAMES={}, RECIPE_DESC={}, CHARACTERS={GENERIC={DESCRIBE={}}}, UI={CRAFTING_FILTERS={}}},
                 TUNING={}, BODYTEXTFONT='bodyfont', DEFAULTFONT='defaultfont', NUMBERFONT='stint-ucr',
                 EQUIPSLOTS={HANDS='hands', HEAD='head', BODY='body', BEARD='beard'},
                 ACTIONS={},
-                TECH={NONE={}, SCIENCE_ONE={}, SCIENCE_TWO={}, MAGIC_TWO={}, MAGIC_THREE={}},
+                TECH={NONE={}, SCIENCE_ONE={}, SCIENCE_TWO={}, SCIENCE_THREE={}, MAGIC_TWO={}, MAGIC_THREE={}, ANCIENT_TWO={}, ANCIENT_THREE={}, ANCIENT_FOUR={}, CELESTIAL_ONE={}, CELESTIAL_THREE={}, SHADOW_TWO={}, LOST={}},
+                AllRecipes={},
                 RECIPETABS={}, FOODTYPE={GENERIC='GENERIC', VEGGIE='VEGGIE', MEAT='MEAT', GOODIES='GOODIES'},
+                Ingredient=function(kind, count, atlas, _, image) return {type=kind, amount=count, atlas=atlas, image=image} end,
+                deepcopy=function(obj) if type(obj) ~= 'table' then return obj end; local out={}; for k,v in pairs(obj) do out[k]=type(v)=='table' and {} or v end; return out end,
+                LOC={GetLocaleCode=function() return __harness_locale end},
+                resolvefilepath=function(p) return p end,
                 FRAMES=1/30, ANCHOR_MIDDLE=0, ANCHOR_LEFT=1, ANCHOR_RIGHT=2, ANCHOR_TOP=1, ANCHOR_BOTTOM=2,
                 SCALEMODE_NONE=0, SCALEMODE_FILLSCREEN=1, SCALEMODE_PROPORTIONAL=2, SCALEMODE_FIXEDPROPORTIONAL=3, SCALEMODE_FIXEDSCREEN_NONDYNAMIC=4,
                 GetTime=function() return 0 end, GetStaticTime=function() return 0 end, InGamePlay=function() return true end,
@@ -224,6 +233,18 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 TheCamera={ZoomIn=function() end, ZoomOut=function() end, Update=function() end},
                 Vector3=function(x, y, z) return {x=x or 0, y=y or 0, z=z or 0, Get=function(s) return s.x, s.y, s.z end} end,
                 Asset=function(t, p) return {t, p} end,
+                RegisterInventoryItemAtlas=function() end,
+                RegisterScrapbookIconAtlas=function() end,
+                AddPrototyperDef=function() end,
+                AddRecipeFilter=function() end,
+                AddRecipe2=function(name, ...) local r={name=name, level={}, nounlock=false}; __harness_env.AllRecipes[name]=r; return r end,
+                AddRecipe=function(name, ...) local r={name=name, level={}, nounlock=false}; __harness_env.AllRecipes[name]=r; return r end,
+                AddMinimapAtlas=function() end,
+                AddIngredientValues=function() end,
+                AddCookerRecipe=function() end,
+                AddModRPCHandler=function() end,
+                AddClientModRPCHandler=function() end,
+                AddShardModRPCHandler=function() end,
                 TheInput={}, KEY_TAB=9, KEY_B=98, KEY_H=104, KEY_M=109, KEY_F1=282, KEY_F2=283, KEY_F3=284, KEY_F4=285, KEY_F5=286, KEY_F6=287, KEY_F7=288, KEY_F8=289, KEY_F9=290, KEY_F10=291, KEY_F11=292, KEY_F12=293, KEY_T=true, KEY_R=false,
                 MODROOT='.', modname='client_harness_test',
                 GetModConfigData=function(name) return __harness_config[name] end,
@@ -232,6 +253,18 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
                 AddPlayerPostInit=function(fn) record('player', 'player', fn) end,
                 AddPrefabPostInit=function(name, fn) record('prefab', name, fn) end,
                 AddPrefabPostInitAny=function(fn) record('prefab', '*', fn) end,
+                net_bool=function(guid, id, evt) local v=false; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_tinybyte=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_smallbyte=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_byte=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_shortint=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_ushortint=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_int=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_uint=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_float=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_hash=function(guid, id, evt) local v=0; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_string=function(guid, id, evt) local v=''; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
+                net_entity=function(guid, id, evt) local v=nil; return {value=function() return v end, set=function(_,x) v=x end, set_local=function(_,x) v=x end} end,
                 Widget=function(name) return __harness_new_object(name or 'Widget') end,
                 Image=function() return __harness_new_object('Image') end,
                 Text=function() return __harness_new_object('Text') end,
@@ -301,7 +334,11 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
             env.__harness_config=__harness_config
             env.__harness_new_object=__harness_new_object
             env.TheInput=env.TheInput
+            env.ThePlayer.GUID=1
             env.ThePlayer.IsValid=function() return true end
+            env.ThePlayer.ListenForEvent=function(self, ev, fn) self._listeners=self._listeners or {}; self._listeners[ev]=self._listeners[ev] or {}; table.insert(self._listeners[ev], fn) end
+            env.ThePlayer.RemoveEventCallback=function(self, ev, fn) if self._listeners and self._listeners[ev] then for idx=#self._listeners[ev],1,-1 do if self._listeners[ev][idx]==fn then table.remove(self._listeners[ev], idx) end end end end
+            env.ThePlayer.PushEvent=function(self, ev, data) if self._listeners and self._listeners[ev] then for _, fn in ipairs(self._listeners[ev]) do fn(self, data) end end end
             env.ThePlayer.GetDisplayName=function() return 'Wilson' end
             env.ThePlayer.GetPosition=function() return env.Vector3(0, 0, 0) end
             env.ThePlayer.HasTag=function() return false end
@@ -325,6 +362,7 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
         for key, value in options.items():
             config_table[key] = value
         runtime.globals()["__harness_config"] = config_table
+        runtime.globals()["__harness_locale"] = locale
         env = runtime.globals()["__harness_env"]
         run_strict = runtime.globals()["__harness_run_strict"]
         import_cache: dict[str, Any] = {}
@@ -402,6 +440,7 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
 
         builtin_json = runtime.table(encode=_lua_json_encode, decode=_lua_json_decode)
         builtin_containers = runtime.table(params=runtime.table(), MAXITEMSLOTS=0)
+        builtin_techtree = runtime.table(Create=lambda t=None: t if t is not None else runtime.table())
         env["Widget"] = builtin_widget
         env["Image"] = builtin_widget
         env["Text"] = builtin_widget
@@ -410,6 +449,7 @@ def run_client_harness(mod_dir: str | Path, locale: str = "en") -> dict[str, Any
         builtin_modules = {
             "json": builtin_json,
             "containers": builtin_containers,
+            "techtree": builtin_techtree,
             "widgets/widget": builtin_widget,
             "widgets/image": builtin_widget,
             "widgets/text": builtin_widget,

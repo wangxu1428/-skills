@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "id": "buff_hud_sync",
+  "domain": "gameplay",
+  "side": "server_or_all",
+  "title_zh": "限时增益与 HUD 倒计时同步",
+  "title_en": "Timed Buff with Synced HUD Countdown",
+  "summary_zh": "服务器端 debuffable 限时增益助手，通过 net_ushortint 同步剩余秒数，并提供客户端 HUD 倒计时徽章。",
+  "summary_en": "Server-side debuffable timed buff helper that syncs remaining seconds through a net_ushortint and a client HUD countdown badge.",
+  "requires": [],
+  "conflicts": [],
+  "keywords": ["buff", "debuff", "timer", "countdown", "hud", "netvar"],
+  "vanilla_apis": ["AddPlayerPostInit", "AddClassPostConstruct", "net_ushortint"],
+  "modinfo_flags": {"client_only_mod": false, "all_clients_require_mod": true},
+  "modinfo_options": [],
+  "files": [
+    {"source": "files/scripts/brick_buff_hud.lua", "target": "scripts/{{mod_id}}_buff_hud.lua"},
+    {"source": "files/scripts/widgets/brick_buff_badge.lua", "target": "scripts/widgets/{{mod_id}}_buff_badge.lua"}
+  ],
+  "modmain_snippet": "snippets/modmain.lua",
+  "worldgen_snippet": null,
+  "assets": [],
+  "prefab_files": []
+}

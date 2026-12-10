@@ -1,9 +1,9 @@
 # DST Mod Studio — Universal AI Agent Entrypoint
 
-Use the unified 18-command CLI from the repository root:
-`python dst.py <create|bricks|add|plan|scan-needs|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
+Use the unified 23-command CLI from the repository root:
+`python dst.py <create|bricks|add|plan|scan-needs|pack-content|cross-audit|scenario|atlas|scml|graph|assets|tex|native|lint|client-test|doctor|radar|test|pack|publish|studio|bench> [options]`
 
-Self-contained, zero-dependency Python toolchain, **10 templates**, **20 composable capability bricks**, playbooks, and 10 domain skills for **Don't Starve Together (DST)** mod development; works with any LLM, including small models.
+Self-contained, zero-dependency Python toolchain, **10 templates**, **25 composable capability bricks**, bulk content-pack compiler, cross-file contract auditor, multi-icon atlas/.scml asset generators, playbooks, and 10 domain skills for **Don't Starve Together (DST)** mod development; works with any LLM, including small models.
 
 ## Weak-Model Fast Routing (Target <= 1500 tokens on turn 1)
 1. **Plan & compose, don't freehand**: run `python dst.py plan "<idea>" --json` to pick a template and bricks, then `python dst.py create --template <tpl> --mod-id <id> --out <MOD_DIR> --lint` and `python dst.py add <MOD_DIR> <brick_id>... --json`. Or pick 1 Playbook from `SKILL-CATALOG.md` (`playbooks/0X-*.md`).
